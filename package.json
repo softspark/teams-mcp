@@ -30,7 +30,8 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "bin": {
-    "teams-mcp": "dist/cli.js"
+    "teams-mcp": "dist/cli.js",
+    "teams-mcp-relay": "dist/relay.js"
   },
   "exports": {
     ".": {
@@ -54,6 +55,7 @@
   "scripts": {
     "build": "tsup && node scripts/licenses.mjs --write",
     "dev": "tsx src/cli.ts",
+    "dev:relay": "tsx src/relay/main.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",

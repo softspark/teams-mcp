@@ -22,10 +22,15 @@ export interface GraphRequest<T> {
   readonly limits: readonly Limit[];
   readonly query?: Readonly<Record<string, string>>;
   readonly headers?: Readonly<Record<string, string>>;
+  /** Asks for a new access token instead of one that may end soon. */
+  readonly freshToken?: boolean;
 }
 
-interface GraphPost<T> extends GraphRequest<T> {
+interface GraphPatch<T> extends GraphRequest<T> {
   readonly body: unknown;
+}
+
+interface GraphPost<T> extends GraphPatch<T> {
   /** True for a request that changes something: it is repeated only when Microsoft surely refused it. */
   readonly writes: boolean;
 }
@@ -46,7 +51,7 @@ interface GraphClientOptions {
 }
 
 interface Call {
-  readonly method: 'GET' | 'POST';
+  readonly method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   readonly url: string;
   readonly writes: boolean;
   readonly body?: string;
@@ -71,6 +76,16 @@ export class GraphClient {
     return this.run({ method: 'POST', url: this.buildUrl(request), writes: request.writes, body, request }, request.schema);
   }
 
+  /** For changes that end the same when they happen twice, so they are repeated like a read. */
+  async patch<T>(request: GraphPatch<T>): Promise<GraphResponse<T>> {
+    const body = JSON.stringify(request.body);
+    return this.run({ method: 'PATCH', url: this.buildUrl(request), writes: false, body, request }, request.schema);
+  }
+
+  async delete<T>(request: GraphRequest<T>): Promise<GraphResponse<T>> {
+    return this.run({ method: 'DELETE', url: this.buildUrl(request), writes: false, request }, request.schema);
+  }
+
   /**
    * Turns an @odata.nextLink into a path for `get`. A link to another host is
    * refused: following it would hand the access token over.
@@ -92,7 +107,7 @@ export class GraphClient {
   }
 
   private async run<T>(call: Call, schema: z.ZodType<T>): Promise<GraphResponse<T>> {
-    let refreshed = false;
+    let refreshed = call.request.freshToken ?? false;
     for (let attempt = 1; ; attempt += 1) {
       const response = await this.send(call, refreshed);
       if (response instanceof GraphError) {

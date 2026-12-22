@@ -10,6 +10,7 @@ import { selectProfile } from '../../config/store.js';
 import { InvalidInputError } from '../../errors/index.js';
 import { fromHandle } from '../../operations/ids.js';
 import type { CliContext } from '../program.js';
+import { stopDelivery } from './live.js';
 
 export function registerProfileCommands(program: Command, context: CliContext): void {
   const { config } = context.runtime;
@@ -29,7 +30,10 @@ export function registerProfileCommands(program: Command, context: CliContext): 
     .command('remove <name>')
     .description('Remove a profile and its sign-in')
     .action(async (name: string) => {
-      await context.runtime.authenticator(await load(context, name)).logout();
+      const current = await load(context, name);
+      await stopDelivery(context, current);
+      await context.runtime.live(current)?.secrets.remove();
+      await context.runtime.authenticator(current).logout();
       await config.removeProfile(name);
       context.print(`Profile "${name}" removed. Records of sent messages stay.`);
     });

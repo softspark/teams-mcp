@@ -8,8 +8,10 @@ import type { LoginMethod } from '../../auth/authenticator.js';
 import { scopesOf } from '../../auth/scopes.js';
 import type { Profile } from '../../config/schema.js';
 import { selectProfile } from '../../config/store.js';
+import { checkRelay } from '../../operations/live-status.js';
 import { adminConsentUrl, diagnose, profileStatus } from '../../operations/status.js';
 import type { CliContext } from '../program.js';
+import { stopDelivery } from './live.js';
 
 interface ProfileOption {
   readonly profile?: string;
@@ -59,6 +61,7 @@ async function showSignInPage(context: CliContext, url: string): Promise<void> {
 
 async function logout(context: CliContext, options: ProfileOption): Promise<void> {
   const profile = await pick(context, options);
+  await stopDelivery(context, profile);
   await context.runtime.authenticator(profile).logout();
   // Without this the next sign-in would insist on the same account.
   await context.runtime.config.updateProfile(profile.name, ({ account: _account, ...rest }) => rest);
@@ -73,7 +76,12 @@ async function doctor(context: CliContext, options: ProfileOption): Promise<bool
   let isHealthy = true;
   for (const name of names) {
     const profile = selectProfile(config, name);
-    const diagnosis = diagnose(profile, await profileStatus(profile, context.runtime.authenticator(profile)));
+    const { runtime } = context;
+    const live = runtime.live(profile);
+    const status = await profileStatus(profile, runtime.authenticator(profile), live, runtime.clock.now());
+    const signIn = diagnose(profile, status);
+    const relay = live ? await checkRelay(profile.name, live, status.live_messages) : { ok: true, lines: ['live messages: off'] };
+    const diagnosis = { ok: signIn.ok && relay.ok, lines: [...signIn.lines, ...relay.lines] };
     context.print(`${diagnosis.ok ? 'OK ' : 'FIX'} ${name}`);
     for (const line of diagnosis.lines) context.print(`    ${line}`);
     isHealthy &&= diagnosis.ok;

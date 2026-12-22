@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { getChanges } from '../operations/changes.js';
 import { listChannels, readChannel, sendChannelMessage } from '../operations/channels.js';
 import { listChats, readChat } from '../operations/chats.js';
+import { getLiveChanges } from '../operations/live-changes.js';
 import { findPerson, searchMessages } from '../operations/lookup.js';
 import type { Runtime } from '../operations/runtime.js';
 import { sendMessage } from '../operations/send.js';
@@ -64,7 +65,7 @@ function inProfile<S extends z.ZodObject>(tool: SessionTool<S>): Tool {
 
 const listProfiles: Tool = {
   name: 'list_profiles',
-  description: 'Lists the profiles (one per organization): who is signed in, which features work and which permissions are missing.',
+  description: 'Lists the profiles (one per organization): who is signed in, which features work, which permissions are missing, and whether messages arrive live.',
   input: z.strictObject({}),
   readOnly: true,
   run: async (runtime) => ({ own: await runtime.status() }),
@@ -96,19 +97,24 @@ const chatTools: readonly Tool[] = [
     description:
       'New, edited and deleted messages in all watched chats since a mark. Returns next_mark; store it only after the changes ' +
       'are processed, a repeated mark is safe. While complete is false call again with next_mark. Without mark and since it ' +
-      'only returns a mark for "from now on". Microsoft allows scheduled polling once per day: say honestly what triggers the call.',
+      'only returns a mark for "from now on". Microsoft allows scheduled polling once per day: say honestly what triggers the call. ' +
+      'A profile whose live_messages are "live" in list_profiles does not poll: there a timer may call it every minute.',
     input: z.strictObject({
       profile,
       trigger: z
         .enum(['user', 'schedule'])
-        .describe('"user": a person asked for it just now. "schedule": a timer, loop or background job; accepted once per day.'),
+        .describe(
+          '"user": a person asked for it just now. "schedule": a timer, loop or background job; ' +
+            'accepted once per day, or at any time with live messages.',
+        ),
       mark: z.string().max(100_000).optional().describe('next_mark of an earlier answer.'),
       since: z.iso.datetime({ offset: true }).optional().describe('Start of the first read, ISO 8601. Not together with mark.'),
       limit: limit(200, 100).describe('Stop after about this many messages.'),
     }),
     readOnly: true,
     handle: async (session, args) => {
-      const { changes, ...own } = await getChanges(session, args);
+      const { live } = session;
+      const { changes, ...own } = live ? await getLiveChanges(session, live, args) : await getChanges(session, args);
       return { own, teams: { changes } };
     },
   }),

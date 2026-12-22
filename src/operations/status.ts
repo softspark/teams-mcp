@@ -8,6 +8,9 @@ import type { FeatureName, Profile } from '../config/schema.js';
 import { FEATURE_NAMES } from '../config/schema.js';
 import { cleanLabel } from '../content/sanitize.js';
 import { isTeamsMcpError } from '../errors/index.js';
+import type { LiveStatus } from './live-status.js';
+import { liveStatus } from './live-status.js';
+import type { LiveLink } from './session.js';
 
 export interface FeatureStatus {
   readonly state: 'works' | 'off' | 'missing';
@@ -22,11 +25,17 @@ export interface ProfileStatus {
   readonly signed_in: boolean;
   readonly account?: string;
   readonly limited_to_chats?: number;
+  readonly live_messages: LiveStatus;
   readonly features: Readonly<Record<'read' | FeatureName, FeatureStatus>>;
 }
 
 /** Asks for each permission on its own: one missing consent must not hide that the rest works. */
-export async function profileStatus(profile: Profile, tokens: TokenSource): Promise<ProfileStatus> {
+export async function profileStatus(
+  profile: Profile,
+  tokens: TokenSource,
+  live: LiveLink | null,
+  now: number,
+): Promise<ProfileStatus> {
   const identity = await tokens.identity().catch(() => null);
   const features: Record<string, FeatureStatus> = { read: await check(tokens, BASE_SCOPES) };
   for (const name of FEATURE_NAMES) {
@@ -38,6 +47,7 @@ export async function profileStatus(profile: Profile, tokens: TokenSource): Prom
     signed_in: identity !== null,
     ...(identity ? { account: cleanLabel(identity.username) } : {}),
     ...(profile.allowed_chats ? { limited_to_chats: profile.allowed_chats.length } : {}),
+    live_messages: await liveStatus(live, now),
     features: features as ProfileStatus['features'],
   };
 }

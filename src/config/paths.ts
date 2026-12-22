@@ -12,6 +12,9 @@ export interface Paths {
   readonly tokens: string;
   readonly sent: string;
   readonly polls: string;
+  /** Secrets of the relay mailboxes. */
+  readonly relay: string;
+  readonly watch: string;
 }
 
 export function resolvePaths(root: string = join(homedir(), '.softspark', 'teams-mcp')): Paths {
@@ -21,5 +24,7 @@ export function resolvePaths(root: string = join(homedir(), '.softspark', 'teams
     tokens: join(root, 'tokens'),
     sent: join(root, 'state', 'sent'),
     polls: join(root, 'state', 'polls'),
+    relay: join(root, 'relay'),
+    watch: join(root, 'state', 'watch'),
   };
 }

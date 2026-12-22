@@ -12,10 +12,14 @@ import { ConfigStore, selectProfile } from '../config/store.js';
 import { GraphClient } from '../graph/client.js';
 import type { Clock } from '../graph/rate-limiter.js';
 import { RateLimiter, systemClock } from '../graph/rate-limiter.js';
+import { SubscriptionsApi } from '../graph/subscriptions-api.js';
 import { TeamsApi } from '../graph/teams-api.js';
+import { RelayClient } from '../live/relay-client.js';
+import { SecretStore } from '../live/secrets.js';
+import { WatchStore } from '../live/watch-state.js';
 import { PollGuard } from '../state/poll-guard.js';
 import { SendLedger } from '../state/send-ledger.js';
-import type { Session } from './session.js';
+import type { LiveLink, Session } from './session.js';
 import type { ProfileStatus } from './status.js';
 import { profileStatus } from './status.js';
 
@@ -25,19 +29,21 @@ export interface RuntimeOptions {
   readonly clock?: Clock;
   readonly graphOrigin?: string;
   readonly signInNetwork?: INetworkModule;
+  readonly relayFetch?: typeof fetch;
 }
 
 interface Connection {
   readonly settings: string;
   readonly authenticator: Authenticator;
   readonly api: TeamsApi;
+  readonly live: LiveLink | null;
 }
 
 /** Opens sessions. Each profile has its own sign-in, its own limits and its own connection. */
 export class Runtime {
   readonly paths: Paths;
   readonly config: ConfigStore;
-  private readonly clock: Clock;
+  readonly clock: Clock;
   private readonly connections = new Map<string, Connection>();
 
   constructor(private readonly options: RuntimeOptions = {}) {
@@ -48,7 +54,7 @@ export class Runtime {
 
   async open(profileName: string | undefined): Promise<Session> {
     const profile = selectProfile(await this.config.load(), profileName);
-    const { authenticator, api } = this.connect(profile);
+    const { authenticator, api, live } = this.connect(profile);
     return {
       profile,
       identity: await authenticator.identity(),
@@ -56,6 +62,7 @@ export class Runtime {
       ledger: new SendLedger(this.paths.sent),
       polls: new PollGuard(this.paths.polls),
       clock: this.clock,
+      live,
     };
   }
 
@@ -63,12 +70,16 @@ export class Runtime {
     return this.connect(profile).authenticator;
   }
 
+  live(profile: Profile): LiveLink | null {
+    return this.connect(profile).live;
+  }
+
   async status(): Promise<{ default_profile: string | null; profiles: ProfileStatus[] }> {
     const config = await this.config.load();
     const profiles = Object.keys(config.profiles).map((name) => selectProfile(config, name));
     return {
       default_profile: config.default_profile ?? null,
-      profiles: await Promise.all(profiles.map((profile) => profileStatus(profile, this.authenticator(profile)))),
+      profiles: await Promise.all(profiles.map((profile) => profileStatus(profile, this.authenticator(profile), this.live(profile), this.clock.now()))),
     };
   }
 
@@ -87,8 +98,20 @@ export class Runtime {
       clock: this.clock,
       ...(this.options.graphOrigin ? { origin: this.options.graphOrigin } : {}),
     });
-    const connection = { settings, authenticator, api: new TeamsApi(client) };
+    const live = this.linkLive(profile, new SubscriptionsApi(client));
+    const connection = { settings, authenticator, api: new TeamsApi(client), live };
     this.connections.set(profile.name, connection);
     return connection;
+  }
+
+  private linkLive(profile: Profile, subscriptions: SubscriptionsApi): LiveLink | null {
+    if (!profile.relay) return null;
+    const secrets = new SecretStore(this.paths.relay, profile.name);
+    const relay = new RelayClient({
+      ...profile.relay,
+      accessKey: async () => (await secrets.load()).access_key,
+      ...(this.options.relayFetch ? { fetch: this.options.relayFetch } : {}),
+    });
+    return { ...profile.relay, relay, secrets, watch: new WatchStore(this.paths.watch, profile.name), subscriptions };
   }
 }

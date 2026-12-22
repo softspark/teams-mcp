@@ -162,7 +162,8 @@ gate_required_files() {
              kb/reference/api.md kb/reference/configuration.md \
              kb/reference/microsoft-graph-facts.md kb/howto/setup.md \
              kb/howto/register-in-entra.md kb/howto/administrator-approval.md \
-             kb/howto/live-check-list.md rules/teams-mcp.md; do
+             kb/howto/live-check-list.md kb/howto/run-a-relay.md kb/reference/relay.md \
+             kb/reference/change-notifications.md relay/Dockerfile .dockerignore rules/teams-mcp.md; do
         [ -s "$f" ] || { echo "missing or empty: $f"; return 1; }
     done
     echo "all required files present"
@@ -178,7 +179,7 @@ gate_publish_workflow() {
 # bundled packages (their licences are checked by the build itself).
 gate_licences() {
     local f
-    for f in dist/index.js dist/cli.js; do
+    for f in dist/index.js dist/cli.js dist/relay.js; do
         head -n 2 "$f" | grep -q 'Apache-2.0' || { echo "$f lost the licence banner"; return 1; }
     done
     [ -s dist/THIRD-PARTY-LICENSES.txt ] || { echo "dist/THIRD-PARTY-LICENSES.txt is missing"; return 1; }

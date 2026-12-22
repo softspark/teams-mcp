@@ -33,7 +33,12 @@ export type ErrorCode =
   | 'MENTION_UNRESOLVED'
   | 'IDEMPOTENCY_CONFLICT'
   | 'SEND_OUTCOME_UNKNOWN'
-  | 'STATE_CORRUPT';
+  | 'STATE_CORRUPT'
+  | 'RELAY_NOT_CONFIGURED'
+  | 'RELAY_UNAVAILABLE'
+  | 'RELAY_REJECTED'
+  | 'SUBSCRIPTION_CONFLICT'
+  | 'WATCH_BUSY';
 
 export type ErrorDetails = Readonly<Record<string, string | number | boolean | readonly string[]>>;
 

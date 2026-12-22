@@ -2,16 +2,15 @@
 // Copyright 2024-2026 Lukasz Krzemien (biuro@softspark.eu)
 // Source: https://github.com/softspark/teams-mcp
 
-import { z } from 'zod';
-
 import type { ErrorCode } from '../errors/index.js';
 import { GraphError, InvalidInputError } from '../errors/index.js';
 import type { Chat, Message } from '../graph/schemas.js';
 import { isAllowedChat, toHandle } from './ids.js';
+import type { Mark, Round } from './marks.js';
+import { decodeMark, encodeMark } from './marks.js';
 import type { Position } from './pages.js';
-import { PositionSchema, readPage, shiftMilliseconds, timeOf } from './pages.js';
+import { readPage, shiftMilliseconds, timeOf } from './pages.js';
 import type { Session } from './session.js';
-import { decodeToken, encodeToken } from './tokens.js';
 import type { MessageView } from './views.js';
 import { viewMessage } from './views.js';
 
@@ -25,25 +24,6 @@ import { viewMessage } from './views.js';
  * before it stored the new mark repeats the old one and gets the same window.
  */
 export type Trigger = 'user' | 'schedule';
-
-const Time = z.iso.datetime({ offset: true });
-
-const MarkSchema = z.strictObject({
-  /** Everything modified up to and including this moment has been returned. */
-  since: Time,
-  /** Present while a round is unfinished. */
-  round: z
-    .strictObject({
-      until: Time,
-      /** Chats read partly. */
-      pending: z.array(z.strictObject({ chat: z.string(), position: PositionSchema })),
-      /** Chats are read in the order of their ids; this one was the last. */
-      after: z.string(),
-    })
-    .optional(),
-});
-type Mark = z.infer<typeof MarkSchema>;
-type Round = NonNullable<Mark['round']>;
 
 export interface ChangeView extends MessageView {
   readonly chat_id: string;
@@ -61,6 +41,9 @@ export interface Changes {
   readonly idle_chats_left_out: number;
   readonly unreadable_chats: readonly { readonly chat_id: string; readonly reason: ErrorCode }[];
 }
+
+/** What one part of a round found, with the mark that continues or ends it. */
+export type Sweep = Omit<Changes, 'next_mark'> & { readonly next: Mark };
 
 /** Chats asked at the same time. */
 const PARALLEL = 4;
@@ -87,21 +70,31 @@ export async function getChanges(
   input: { trigger: Trigger; mark?: string | undefined; since?: string | undefined; limit: number },
 ): Promise<Changes> {
   if (input.mark !== undefined && input.since !== undefined) throw new InvalidInputError('Pass either mark or since, not both.');
-  const mark = input.mark === undefined ? null : decodeToken(session, 'mark', input.mark, MarkSchema);
+  const mark = input.mark === undefined ? null : decodeMark(session, input.mark);
   // The rest of an unfinished round belongs to the run that started it.
   if (input.trigger === 'schedule' && !mark?.round) {
     await session.polls.begin(session.profile.name, input.mark ?? input.since, session.clock.now());
   }
+  const { next, ...answer } = await sweep(session, { since: mark?.since ?? input.since, round: mark?.round }, input.limit);
+  return { ...answer, next_mark: encodeMark(session, next) };
+}
+
+/** A round of reading, or the next part of one: asks every watched chat for the messages of a closed time window. */
+export async function sweep(
+  session: Session,
+  start: { readonly since: string | undefined; readonly round: Round | undefined },
+  limit: number,
+): Promise<Sweep> {
   const listing = await listAllChats(session);
   const settled = new Date(listing.serverTime.getTime() - SETTLE_MS).toISOString();
-  const round: Round = mark?.round ?? { until: settled, pending: [], after: '' };
+  const round: Round = start.round ?? { until: settled, pending: [], after: '' };
   const { until } = round;
-  const since = new Date(mark?.since ?? input.since ?? until).toISOString();
+  const since = new Date(start.since ?? until).toISOString();
   const watched = selectWatched(session, listing.chats, until);
   // Without a mark or a start the call only sets the mark: "from now on".
   const isEmptyWindow = Date.parse(since) >= Date.parse(until);
   const targets = isEmptyWindow ? [] : remainingTargets(round, watched.ids);
-  const { results, left } = await readTargets(session, targets, { since, until }, input.limit);
+  const { results, left } = await readTargets(session, targets, { since, until }, limit);
   return summarize(session, { since, round, results, left, idle: watched.idle });
 }
 
@@ -169,7 +162,7 @@ async function readTarget(session: Session, target: Target, period: { since: str
 function summarize(
   session: Session,
   state: { since: string; round: Round; results: readonly ChatResult[]; left: readonly Target[]; idle: number },
-): Changes {
+): Sweep {
   const { since, round, results, left } = state;
   const unfinished = results.flatMap(({ target, position }) => (position ? [{ chat: target.chat, position }] : []));
   const untouched = left.flatMap(({ chat, position }) => (position ? [{ chat, position }] : []));
@@ -183,7 +176,7 @@ function summarize(
     changes: results
       .flatMap(({ target, messages }) => messages.map((message) => viewChange(session, target.chat, message, since)))
       .sort((a, b) => Date.parse(a.version) - Date.parse(b.version)),
-    next_mark: encodeToken(session, 'mark', next),
+    next,
     complete,
     period: { after: since, until: round.until },
     chats_read: results.length,

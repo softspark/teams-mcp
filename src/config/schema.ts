@@ -14,6 +14,13 @@ const FeaturesSchema = z.strictObject({
   channel_send: z.boolean().default(false),
 });
 
+/** An origin with an optional path, always https: the key of the mailbox travels there. */
+const RelayUrlSchema = z
+  .url({ protocol: /^https$/, error: 'the address of a relay starts with https://' })
+  .refine((url) => /^https:\/\/[^/?#@\\]+(\/[\w.~-]+)*$/.test(url), 'only host and path, without a slash at the end');
+
+export const RelaySchema = z.strictObject({ url: RelayUrlSchema, mailbox: z.string().regex(/^[a-z0-9]{16,64}$/) });
+
 export const ProfileSchema = z.strictObject({
   /** Directory (tenant) ID. A GUID on purpose: "common" would let any organization sign in. */
   tenant_id: z.guid(),
@@ -28,6 +35,8 @@ export const ProfileSchema = z.strictObject({
   allowed_chats: z.array(z.string().regex(CHAT_ID)).optional(),
   /** Chats without a new message for this many days are left out of get_changes. */
   watch_days: z.number().int().min(1).max(365).default(30),
+  /** Relay that receives change notifications; written by `teams-mcp relay set`. */
+  relay: RelaySchema.optional(),
 });
 
 export const ConfigSchema = z

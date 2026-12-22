@@ -9,6 +9,7 @@ import { isTeamsMcpError } from '../errors/index.js';
 import { Runtime } from '../operations/runtime.js';
 import { serve } from '../server.js';
 import { VERSION } from '../version.js';
+import { registerLiveCommands } from './commands/live.js';
 import { registerProfileCommands } from './commands/profile.js';
 import { registerSignInCommands } from './commands/sign-in.js';
 
@@ -19,6 +20,8 @@ export interface CliContext {
   readonly printError: (line: string) => void;
   readonly openBrowser: (url: string) => Promise<boolean>;
   readonly serve: (runtime: Runtime) => Promise<void>;
+  /** Asked after each round of `watch`. */
+  readonly keepWatching: () => boolean;
 }
 
 function defaultContext(): CliContext {
@@ -28,6 +31,7 @@ function defaultContext(): CliContext {
     printError: (line) => void process.stderr.write(`${line}\n`),
     openBrowser: (url) => openBrowser(url),
     serve: (runtime) => serve(runtime),
+    keepWatching: () => true,
   };
 }
 
@@ -47,6 +51,7 @@ function createProgram(context: CliContext, setExitCode: (code: number) => void)
     .action(() => context.serve(context.runtime));
   registerSignInCommands(program, context, setExitCode);
   registerProfileCommands(program, context);
+  registerLiveCommands(program, context, setExitCode);
   return program;
 }
 
