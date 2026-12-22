@@ -25,7 +25,7 @@ describe('command line', () => {
   const run = async (...args: string[]): Promise<{ code: number; text: string }> => {
     output = [];
     const print = (line: string): void => void output.push(line);
-    const context: CliContext = { runtime: world.runtime(), print, printError: print, openBrowser, serve };
+    const context: CliContext = { runtime: world.runtime(), print, printError: print, openBrowser, serve, keepWatching: () => false };
     const code = await runCli(['node', 'teams-mcp', ...args], context);
     return { code, text: output.join('\n') };
   };

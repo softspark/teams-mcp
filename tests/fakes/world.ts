@@ -73,6 +73,8 @@ export class World {
   readonly clock = new FakeClock();
   readonly graph = new FakeGraph(() => this.clock.now());
   readonly signIn = new FakeSignIn(ME.contoso, ALL_SCOPES);
+  /** Leads the public address of the relay to a local process, when a test starts one. */
+  relayFetch: typeof fetch = () => Promise.reject(new Error('no relay'));
   private readonly clients: Client[] = [];
 
   private constructor(readonly paths: Paths) {}
@@ -104,7 +106,13 @@ export class World {
 
   /** A new one behaves like a restarted process: only the files are shared. */
   runtime(): Runtime {
-    return new Runtime({ paths: this.paths, clock: this.clock, graphOrigin: this.graph.origin, signInNetwork: this.signIn });
+    return new Runtime({
+      paths: this.paths,
+      clock: this.clock,
+      graphOrigin: this.graph.origin,
+      signInNetwork: this.signIn,
+      relayFetch: (input, init) => this.relayFetch(input, init),
+    });
   }
 
   async connect(runtime: Runtime = this.runtime()): Promise<Client> {

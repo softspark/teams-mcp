@@ -8,6 +8,7 @@ import type { AddressInfo } from 'node:net';
 
 import type { FakeTokenClaims } from './sign-in.js';
 import { readToken } from './sign-in.js';
+import { FakeSubscriptions } from './subscriptions.js';
 
 export interface FakeMessage {
   id: string;
@@ -55,7 +56,7 @@ export interface FakeRequest {
 /** `drop`: the connection breaks before the request is handled; `drop_after`: after it. */
 export type Interference = { status: number; headers?: Record<string, string>; body?: object } | 'drop' | 'drop_after' | undefined;
 
-class Refusal extends Error {
+export class Refusal extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
@@ -68,10 +69,12 @@ class Refusal extends Error {
 export class FakeGraph {
   readonly requests: FakeRequest[] = [];
   readonly organizations = new Map<string, FakeOrganization>();
+  readonly subscriptions: FakeSubscriptions;
   interfere: (request: FakeRequest) => Interference = () => undefined;
   private readonly server: Server;
 
   constructor(private readonly now: () => number) {
+    this.subscriptions = new FakeSubscriptions(now);
     this.server = createServer((request, response) => void this.handle(request, response));
   }
 
@@ -109,7 +112,7 @@ export class FakeGraph {
     if (interference === 'drop') return void incoming.socket.destroy();
     if (typeof interference === 'object') return this.answer(response, interference.status, interference.body ?? {}, interference.headers);
     try {
-      const body = this.route(request);
+      const body = request.path.startsWith('/subscriptions') ? await this.subscriptions.handle(request) : this.route(request);
       if (interference === 'drop_after') return void incoming.socket.destroy();
       this.answer(response, request.method === 'POST' ? 201 : 200, body);
     } catch (error) {

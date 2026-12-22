@@ -12,9 +12,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const read = (path: string): string => readFileSync(path, 'utf-8');
-const sources = ['src', 'tests', 'scripts'].flatMap((directory) =>
+const sources = ['src', 'tests', 'scripts', 'relay'].flatMap((directory) =>
   readdirSync(directory, { recursive: true, encoding: 'utf-8' })
-    .filter((name) => /\.(ts|mjs|sh)$/.test(name))
+    .filter((name) => /(\.(ts|mjs|sh)|Dockerfile)$/.test(name))
     .map((name) => join(directory, name)),
 );
 
@@ -35,7 +35,7 @@ describe('licensing', () => {
     expect(pkg.files).toEqual(expect.arrayContaining(['LICENSE', 'NOTICE', 'dist/THIRD-PARTY-LICENSES.txt']));
   });
 
-  it('both bundles get the banner', () => {
-    expect(read('tsup.config.ts').match(/banner: \{ js: .*LICENSE_BANNER/g)).toHaveLength(2);
+  it('every bundle gets the banner', () => {
+    expect(read('tsup.config.ts').match(/banner: \{ js: .*LICENSE_BANNER/g)).toHaveLength(3);
   });
 });
