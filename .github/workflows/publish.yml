@@ -1,0 +1,47 @@
+name: Publish
+
+# Runs for a version tag only. Every gate (typecheck, lint, tests on the host
+# and in a Linux container, licences, pack and smoke) runs locally in
+# scripts/release.sh before the tag exists; see kb/procedures/sop-release.md.
+# This job builds and publishes.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write        # GitHub Release
+      id-token: write        # npm provenance (OIDC attestation)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+      - name: Tag equals package version
+        run: |
+          V=$(node -p "require('./package.json').version")
+          test "$GITHUB_REF_NAME" = "v$V" \
+            || { echo "::error::tag $GITHUB_REF_NAME does not match package.json $V"; exit 1; }
+      - run: npm ci
+      - run: npm run build
+      - name: Verify npm token
+        run: npm whoami
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Publish @softspark/teams-mcp
+        run: npm publish --access public --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
+        with:
+          generate_release_notes: true
