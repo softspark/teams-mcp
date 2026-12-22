@@ -8,7 +8,8 @@
 teams-mcp is a small server that runs on your computer and speaks the
 [Model Context Protocol](https://modelcontextprotocol.io). An AI assistant such as Claude uses it to work
 with your Teams chats **as you**: it sees what you see, and nothing else. It is not a bot, and there is no
-service in between.
+service in between. For live messages you can add [a relay of your own](kb/howto/run-a-relay.md), which cannot
+read them.
 
 ## What's New in v1.0.0
 
@@ -126,7 +127,8 @@ Parameters, answers and error codes: [Tools](kb/reference/api.md).
 ## Good to Know
 
 - **Changes are for people, not for timers.** Microsoft allows a program to poll for changes once per day.
-  Ask as often as you like yourself; a scheduled job gets one run per day.
+  Ask as often as you like yourself; a scheduled job gets one run per day. With
+  [a relay](kb/howto/run-a-relay.md) Microsoft reports new messages by itself, and a job may ask every minute.
 - **Large accounts take a moment.** Microsoft answers about one request per second and chat, and has no
   change feed for a signed-in user, so `get_changes` asks each chat.
 - teams-mcp is not a product of Microsoft and is not endorsed by Microsoft.
@@ -144,10 +146,13 @@ npm update -g @softspark/teams-mcp
 | [Set up](kb/howto/setup.md) | From nothing to a working client |
 | [Register in Entra](kb/howto/register-in-entra.md) | Every click |
 | [Administrator approval](kb/howto/administrator-approval.md) | With a text to send |
+| [Run a relay](kb/howto/run-a-relay.md) | Live messages: set up, watch, turn off |
 | [Configuration](kb/reference/configuration.md) | Files, settings, commands |
 | [Tools](kb/reference/api.md) | Parameters, answers, errors |
 | [Architecture](kb/reference/architecture.md) | Layers and decisions |
 | [Microsoft Graph facts](kb/reference/microsoft-graph-facts.md) | Permissions and limits, each with its Microsoft page |
+| [The relay](kb/reference/relay.md) | Settings, HTTP interface, limits |
+| [Change notification facts](kb/reference/change-notifications.md) | How Microsoft delivers, each with its page |
 | [Common issues](kb/troubleshooting/common-issues.md) | When something does not work |
 
 ## Contributing

@@ -37,7 +37,7 @@ You will receive a response within 48 hours. We will:
 - Tokens are stored in `~/.softspark/teams-mcp/tokens/`, one file per profile, readable by the owner only (mode 0600, directory 0700; Windows does not apply these modes).
 - **The files are not encrypted.** Whoever can read your files can act as you in Teams until the sign-in expires or is revoked. Use disk encryption, and do not put the directory in a backup others can read.
 - `teams-mcp logout` deletes the file. To end the session everywhere, revoke the sessions of the account in Microsoft Entra.
-- Tokens are sent only to `login.microsoftonline.com` and `graph.microsoft.com`. Page links to any other host are refused, redirects are not followed, and no setting changes the address.
+- Tokens are sent only to `login.microsoftonline.com` and `graph.microsoft.com`, never to a relay. Page links to any other host are refused, redirects are not followed, and no setting changes the address.
 
 ### Text written by others
 
@@ -52,7 +52,47 @@ You will receive a response within 48 hours. We will:
 
 ### Logs and errors
 
-- Nothing is logged. Errors carry a code and a text written by this package: no token, message text or address, and no raw answer of Microsoft.
+- The server logs nothing; for the relay see below. Errors carry a code and a text written by this package: no token, message text or address, and no raw answer of Microsoft.
+
+### The Relay
+
+Only for users who run one ([how](kb/howto/run-a-relay.md)). It stands in the internet and is treated as a
+place that can be broken into.
+
+**What protects what**
+
+| Asset | Protection |
+|---|---|
+| Message texts | Microsoft encrypts them for a certificate made on your machine. The private key is in `~/.softspark/teams-mcp/relay/` (mode 0600) and never leaves it. Nothing decrypted is written to disk |
+| The mailbox | A random 256-bit key, sent only over https; the relay stores its SHA-256 hash |
+| Authenticity | Client state (random, 256 bits), subscription id, organization, and Microsoft's signed validation token for your application, all checked before anything is stored. teams-mcp then checks the signature of the content before it decrypts |
+| Separation | One mailbox with its own key, client state, certificate, queue and limits per user and organization |
+
+**Who could do what**
+
+| Attacker | Can | Cannot |
+|---|---|---|
+| Stranger on the internet | Use bandwidth, use up the limit of their own address, get plain text echoed at a mailbox name they know | Store anything, read anything, find out whether a key is close |
+| Stranger who makes Microsoft call the relay | The same, from Microsoft's addresses. Limits count per address and mailbox, so other mailboxes are not affected | Get a notification accepted: client state and application differ |
+| User of the same relay | Fill their own mailbox | Open or fill another one |
+| Reader of the relay's disk, backup or configuration | See ids of subscriptions, chats and messages, the kind of change, times and sizes | Read messages, open mailboxes, pretend to be Microsoft |
+| **Somebody who controls the relay** | See the above plus the access key while it is used and the client state while it arrives; hold back, delay, reorder or repeat notifications; report false lifecycle events | Read messages, change them unnoticed, reach Teams or your token. False events only make teams-mcp renew, at most every 5 minutes, or read a period again within the polling rule |
+| Reader of your own files | Everything you can, as without a relay | |
+
+**What remains**
+
+- Content is authenticated by a key that is encrypted for your certificate. Whoever knows the *public*
+  certificate and controls the relay could make up messages. The certificate goes to Microsoft only and is
+  never shown or given to the relay; do not publish it.
+- A relay that holds messages back without a trace is not noticed. One that lost, dropped or expired
+  something is: numbers and epoch show a gap, and teams-mcp reads the period from Microsoft.
+- A flood can keep the relay busy. Microsoft repeats for 4 hours. Put rate limits into the proxy, too.
+- The proxy sees the access key and everything the relay sees. It has to be yours.
+- The relay logs reasons and counts, no payload, ids of chats or messages, keys or addresses. The log of the
+  proxy is yours to configure.
+
+**After a break-in at the relay:** `teams-mcp relay remove`, set up a new one, `teams-mcp relay set`. This
+replaces mailbox, key, client state and certificate. Messages and sign-in were not exposed.
 
 ### Supply Chain
 
@@ -72,6 +112,7 @@ In scope:
 - Text from Teams that leaves its marked field
 - A message that is sent twice, or to another chat than named
 - Ways around the switched-off features or the list of allowed chats
+- A relay that stores or hands out what it should refuse, crosses mailboxes, or logs payload
 
 Out of scope:
 - A model that follows an instruction inside a correctly marked text

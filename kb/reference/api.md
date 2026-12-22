@@ -5,7 +5,7 @@ service: teams-mcp
 tags: [api, tools, mcp, errors, get-changes, idempotency]
 version: "1.0.0"
 created: "2026-12-21"
-last_updated: "2026-12-21"
+last_updated: "2026-12-22"
 description: "Every MCP tool of teams-mcp with its parameters, answers, guarantees and error codes."
 ---
 
@@ -37,7 +37,7 @@ with a default.
 
 | Tool | Parameters | Returns |
 |---|---|---|
-| `list_profiles` | | Profiles, account, language, state of each feature, missing permissions |
+| `list_profiles` | | Profiles, account, language, state of each feature, missing permissions, `live_messages` (`off`, `not_started`, `live`, `interrupted`) |
 | `list_chats` | `limit` (20, max 50), `unread_only`, `cursor` | Chats, latest first: name, type, members, `unread`, `last_message`. Up to 25 members per chat; `members_may_be_incomplete` says so |
 | `read_chat` | `chat_id`, `limit` (20, max 50), `cursor` | Messages, newest first |
 | `search_messages` | `query`, `limit` (15, max 25), `cursor` | Matches with an excerpt. `left_out` counts hits outside the allowed chats. Not for guests |
@@ -86,6 +86,26 @@ A `schedule` call is therefore accepted once in 23 hours per profile; other ones
 unfinished period may always be finished. The server cannot see who calls: a client that passes `user`
 from a timer breaks Microsoft's terms in the name of its user.
 
+### With a relay
+
+A profile with a [relay](../howto/run-a-relay.md) gets its changes from there. Parameters and changes are the
+same; `period`, `chats_read` and the two chat lists give way to:
+
+| Answer | |
+|---|---|
+| `source` | `relay` |
+| `live` | `false`: Microsoft does not deliver at the moment, `teams-mcp watch` has to run |
+| `catch_up` | Only after a gap. `state`: `done`, `unfinished` (call again), or `waiting` with `next_run_at`. With `after`, `idle_chats_left_out` and `unreadable_chats` |
+| `refused_notifications` | Notifications that were not encrypted for this profile or were changed on the way. They are not shown; the period is read from Microsoft instead |
+
+- `trigger: "schedule"` is accepted at any time. Only catching up after a gap keeps to once per day; until
+  then the answer has the live messages and `waiting`.
+- **Passing a mark acknowledges it**: the relay deletes what came before. Repeating the last mark is safe. An
+  older one, or a second client with its own mark, counts as a gap.
+- Messages are in order within an answer. Over several answers a late one can come after a newer one; compare
+  `version`. After a gap a message can come twice.
+- A mark stays valid when a relay is added or removed.
+
 ## Sending
 
 | Tool | Parameters |
@@ -129,4 +149,8 @@ address from Teams.
 | `IDEMPOTENCY_CONFLICT` | The key belongs to another message |
 | `SEND_OUTCOME_UNKNOWN` | The message may have arrived; it is not sent again |
 | `STATE_CORRUPT` | A record on disk cannot be read |
+| `RELAY_NOT_CONFIGURED` | `watch` or `relay` without a relay |
+| `RELAY_UNAVAILABLE` | The relay does not answer. Repeat with the same mark; it keeps what arrives |
+| `RELAY_REJECTED` | Wrong address or key, or not a relay |
+| `SUBSCRIPTION_CONFLICT`, `WATCH_BUSY` | Another computer, or another process, watches already |
 | `INTERNAL_ERROR` | A bug in teams-mcp; please report it |

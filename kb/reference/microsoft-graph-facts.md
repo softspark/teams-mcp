@@ -5,7 +5,7 @@ service: teams-mcp
 tags: [microsoft-graph, permissions, consent, throttling, polling, delta, search, msal, oauth, pkce, device-code]
 version: "1.0.0"
 created: "2026-12-21"
-last_updated: "2026-12-21"
+last_updated: "2026-12-22"
 description: "Every Microsoft fact teams-mcp relies on (permissions, consent, paging, limits, polling, search, charges, sign-in, token cache), each with the Microsoft page it was read on, and the open list of what no page says."
 ---
 
@@ -85,7 +85,8 @@ Personal Microsoft accounts are not supported by any of the Teams calls.
   `Chat.Read`, but need a public HTTPS `notificationUrl`, and an encryption certificate when they carry
   the message. A subscription longer than one hour also needs a `lifecycleNotificationUrl`
   ([Notifications for messages](https://learn.microsoft.com/en-us/graph/teams-changenotifications-chatmessage)).
-  A local stdio server has no such address.
+  A local stdio server has no such address; the relay is for that. Its facts:
+  [Change notifications](change-notifications.md).
 
 ## Chats
 

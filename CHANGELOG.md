@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/), the versions follow
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+- **Live messages** -- with a relay of your own, new, edited and deleted messages arrive through Microsoft's change notifications within about a minute, and `get_changes` may run on a timer. Without a relay nothing changes
+- **`teams-mcp watch`** -- creates and renews the subscription, handles reauthorization and removal, and changes the encryption certificate
+- **`teams-mcp relay set`, `show`, `remove`** -- mailbox, access key and certificate, made on your machine
+- **`teams-mcp-relay`** -- the relay, also as a container image to build: it checks Microsoft's signature, keeps encrypted notifications for a limited time, and cannot read them
+- **Gaps** -- `get_changes` notices what was missed and reads it once from Microsoft, for a timer within the daily limit
+- `list_profiles` and `teams-mcp doctor` say whether messages arrive live, and what to do when not
+
 ## v1.0.0 -- First public version
 
 ### Added

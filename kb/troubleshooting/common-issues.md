@@ -5,7 +5,7 @@ service: teams-mcp
 tags: [sign-in, consent, throttling, polling, errors]
 version: "1.0.0"
 created: "2026-12-21"
-last_updated: "2026-12-21"
+last_updated: "2026-12-22"
 description: "What to do when signing in, reading, sending or connecting a client does not work."
 ---
 
@@ -49,6 +49,9 @@ are not watched. Raise `watch_days` in `config.json`, or name the chats with `pr
 `retry_after_seconds`. Other programs with the same registration share the limit.
 
 **`search_messages` finds nothing.** Guests cannot search messages. New messages can take a while to appear.
+
+**`RELAY_...` errors, or no live messages.** `teams-mcp doctor` names the reason:
+[Run a relay, When nothing arrives](../howto/run-a-relay.md#when-nothing-arrives).
 
 ## Sending
 

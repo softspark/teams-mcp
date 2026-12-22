@@ -5,7 +5,7 @@ service: teams-mcp
 tags: [architecture, layers, security, state]
 version: "1.0.0"
 created: "2026-12-21"
-last_updated: "2026-12-21"
+last_updated: "2026-12-22"
 description: "Layers, the way of a call, and the design decisions of teams-mcp with their reasons."
 ---
 
@@ -18,9 +18,11 @@ src/
   operations/         what a tool does; profiles, ids, marks, views
   state/              what was sent, when a scheduled run took place
   content/            HTML to markdown, removal of hidden text, composing a message
+  live/               relay client, decryption, certificate, state of the watcher
   graph/              Microsoft Graph: calls, limits, repeats, answer schemas
   auth/               sign-in, permissions, token file
   config/, errors/    settings, error codes
+  relay/              the relay, a service of its own; shares only config/files.ts
 ```
 
 A layer uses only layers below it. `operations/runtime.ts` puts the parts together, once per profile.
@@ -35,6 +37,22 @@ A layer uses only layers below it. `operations/runtime.ts` puts the parts togeth
    checks the answer against a schema.
 5. `tools/results.ts` puts everything that came from Teams into `untrusted_teams_content`.
 
+## Live messages
+
+```
+Microsoft Graph --encrypted--> relay <--fetch, acknowledge-- get_changes --> client
+      ^                          ^
+      +-- create, renew -- teams-mcp watch -- lifecycle notifications
+```
+
+1. `teams-mcp watch` (`operations/watcher.ts`) keeps the subscription alive and writes down since when there
+   was no gap (`covered_since`) and until when Microsoft delivers (`authorized_until`). Only it writes there.
+2. The [relay](relay.md) checks and stores notifications. Numbers only grow; `floor` says what is gone.
+3. `get_changes` (`operations/live-changes.ts`) reads after the number in its mark and acknowledges up to it.
+4. A mark behind `floor`, of another `epoch`, or older than `covered_since` has a gap. The gap is read once
+   with the same code as without a relay (`sweep`), for a timer under the same daily limit. Until then the
+   mark keeps the gap.
+
 ## Decisions
 
 | Decision | Reason |
@@ -48,10 +66,18 @@ A layer uses only layers below it. `operations/runtime.ts` puts the parts togeth
 | The token is asked per permission | One missing approval stops one feature, not all |
 | Error texts are written here | Microsoft's texts can name people and addresses |
 | Everything bundled except `@azure/msal-node` and `commander` | A fix in the sign-in library reaches users without a new release |
+| The mark is the acknowledgement | One store less: a caller that crashed repeats its mark, and the relay still has the messages |
+| Gaps are derived from time and numbers, not reported by events | An event can get lost, too |
+| No decrypted message is written to disk | The relay keeps the encrypted one until it is acknowledged |
+| Renewing every 30 minutes with a new token | The authorization ends after about an hour, not the subscription |
+| The relay knows hashes only | Its configuration and backups open nothing |
+| The certificate is encoded here | Node.js cannot write one, and a library for 60 lines would be one more to trust |
 
 ## Tests
 
 `tests/fakes/` holds a sign-in service and a Graph server with the rules this package relies on: filters
 work only with the matching order, pages, permissions per token, one set of data per organization. Tests
 call the tools through the MCP protocol. Time is simulated, so nothing waits. A new `Runtime` on the same
-directory stands for a restarted process.
+directory stands for a restarted process. The relay runs as a process of its own there, is killed and
+restarted; its hostile-input tests also run inside the test process, for the coverage. Notifications are
+encrypted and signed as Microsoft describes it.

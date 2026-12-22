@@ -5,7 +5,7 @@ service: teams-mcp
 tags: [entra, app-registration, permissions, consent, single-tenant]
 version: "1.0.0"
 created: "2026-12-21"
-last_updated: "2026-12-21"
+last_updated: "2026-12-22"
 description: "Click by click: register your own application for one organization, add the permissions, allow the sign-in and approve it."
 ---
 
@@ -75,7 +75,8 @@ or Privileged Role Administrator):
 
 This approves the permissions for all users of the organization. To let only some people use the
 application, go to **Entra ID** > **Enterprise apps** > `teams-mcp` > **Properties**, set **Assignment
-required?** to **Yes**, and add the people under **Users and groups**.
+required?** to **Yes**, and add the people under **Users and groups**. Not together with
+[live messages](run-a-relay.md#3-check-one-switch-in-entra), which need **No**.
 
 If you are not an administrator, try step 6 first. Some organizations let users approve for themselves.
 Where Microsoft manages the consent settings, the default of new organizations, `Chat.Read` needs an

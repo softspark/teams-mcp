@@ -5,7 +5,7 @@ service: teams-mcp
 tags: [setup, install, mcp-client, login, profiles]
 version: "1.0.0"
 created: "2026-12-21"
-last_updated: "2026-12-21"
+last_updated: "2026-12-22"
 description: "From nothing to a working MCP client: install, register, sign in, connect a client, work in several organizations."
 ---
 
@@ -89,6 +89,11 @@ teams-mcp profile disable contoso send                      # read only
 teams-mcp profile allow-chat contoso contoso/chat/19:...    # only this chat, repeat for more
 teams-mcp profile allow-all-chats contoso                   # lift the limit
 ```
+
+## Live messages
+
+Without more, a timer may look for changes once per day. For new messages within a minute
+[run a relay](run-a-relay.md).
 
 ## Channels
 

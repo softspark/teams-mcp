@@ -3,6 +3,8 @@ src/
 tests/
 scripts/
 kb/
+relay/
+.dockerignore
 coverage/
 .github/
 .claude/

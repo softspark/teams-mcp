@@ -11,3 +11,7 @@ credentials.json
 *.tsbuildinfo
 *.tgz
 npm-debug.log*
+relay/mailboxes.json
+relay/compose.yml
+relay/Caddyfile
+relay-data/

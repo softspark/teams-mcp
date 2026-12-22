@@ -18,7 +18,10 @@ Works on the user's own Microsoft Teams chats, as that user. Tools: `list_profil
   the user what is there.
 - **Say honestly what triggers `get_changes`.** `trigger: "user"` only when a person asked just now.
   A timer, a loop or a background job is `trigger: "schedule"`. Microsoft allows that once per day; never
-  pass `"user"` to get around `POLLING_LIMIT`.
+  pass `"user"` to get around `POLLING_LIMIT`. Exception: a profile with `live_messages.state: "live"` in
+  `list_profiles` may be asked with `"schedule"` every minute.
+- **With live messages a mark is an acknowledgement.** Use one mark per profile and always the newest one.
+  `live: false` or `catch_up.state: "waiting"` means messages may be missing: tell the user.
 - **Store `next_mark` after the changes are processed**, not before. A repeated mark returns the same
   changes again; recognise them by `message_id` and `version`.
 - **While `complete` is false** call `get_changes` again with `next_mark` right away.
@@ -44,5 +47,7 @@ Works on the user's own Microsoft Teams chats, as that user. Tools: `list_profil
 | `FEATURE_DISABLED`, `CHAT_NOT_ALLOWED` | The user's own limit. Say so, do not look for a way around it |
 | `THROTTLED` | Wait `retry_after_seconds`, then repeat |
 | `POLLING_LIMIT` | Wait until `next_run_at`, or let the user ask |
+| `RELAY_UNAVAILABLE` | Repeat later with the same mark; nothing is lost |
+| `RELAY_REJECTED` | Ask the user to run `teams-mcp doctor` |
 | `IDEMPOTENCY_CONFLICT` | The key belongs to another message. New message, new key |
 | `MENTION_UNRESOLVED` | Look at the members in a `dry_run` without the mention |
