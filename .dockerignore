@@ -1,0 +1,11 @@
+# The image is built from the sources only; nothing local gets in.
+*
+!package.json
+!package-lock.json
+!.npmrc
+!tsconfig.json
+!tsup.config.ts
+!scripts/licenses.mjs
+!src
+!LICENSE
+!NOTICE

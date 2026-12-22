@@ -1,0 +1,7 @@
+relay.example.com {
+	# Longer than any notification; the relay has its own, smaller limit.
+	request_body {
+		max_size 4MB
+	}
+	reverse_proxy relay:8080
+}

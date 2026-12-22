@@ -42,4 +42,10 @@ export default defineConfig([
     // The shebang must stay on line 1, so the licence follows it.
     banner: { js: `#!/usr/bin/env node\n${LICENSE_BANNER}` },
   },
+  {
+    ...shared,
+    // The relay runs alone in its container: one file, nothing to install.
+    entry: { relay: 'src/relay/main.ts' },
+    banner: { js: `#!/usr/bin/env node\n${LICENSE_BANNER}` },
+  },
 ]);

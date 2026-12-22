@@ -1,0 +1,30 @@
+# Example: the relay behind a proxy that holds the certificate.
+# Copy it next to mailboxes.json and Caddyfile. See kb/howto/run-a-relay.md
+services:
+  relay:
+    build:
+      context: ..
+      dockerfile: relay/Dockerfile
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 64
+    volumes:
+      - ./mailboxes.json:/config/mailboxes.json:ro
+      - relay-data:/data
+    # No "ports": only the proxy reaches the relay.
+    expose: ["8080"]
+
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["443:443", "80:80"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+volumes:
+  relay-data:
+  caddy-data:
