@@ -1,0 +1,17 @@
+{
+  "default_profile": "contoso",
+  "profiles": {
+    "contoso": {
+      "tenant_id": "00000000-0000-0000-0000-000000000001",
+      "client_id": "00000000-0000-0000-0000-000000000002",
+      "language": "en",
+      "features": {
+        "send": true,
+        "people": true,
+        "channels": false,
+        "channel_send": false
+      },
+      "watch_days": 30
+    }
+  }
+}

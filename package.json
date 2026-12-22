@@ -1,0 +1,88 @@
+{
+  "name": "@softspark/teams-mcp",
+  "version": "1.0.0",
+  "description": "MCP server for Microsoft Teams: read, search and answer your own chats as the signed-in user, in one or several organizations.",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "microsoft-teams",
+    "microsoft-graph",
+    "teams",
+    "chat",
+    "ai",
+    "developer-tools"
+  ],
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
+  "homepage": "https://github.com/softspark/teams-mcp",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/softspark/teams-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/softspark/teams-mcp/issues"
+  },
+  "license": "Apache-2.0",
+  "author": "SoftSpark <biuro@softspark.eu>",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "teams-mcp": "dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist/*.js",
+    "dist/*.d.ts",
+    "dist/THIRD-PARTY-LICENSES.txt",
+    "rules/*.md",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "tsup && node scripts/licenses.mjs --write",
+    "dev": "tsx src/cli.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "lint": "eslint src/ tests/ scripts/ --max-warnings 0",
+    "lint:fix": "eslint src/ tests/ scripts/ --fix",
+    "typecheck": "tsc --noEmit",
+    "licenses": "node scripts/licenses.mjs",
+    "release": "bash scripts/release.sh"
+  },
+  "dependencies": {
+    "@azure/msal-node": "^7.2.5",
+    "commander": "^14.0.3"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@types/node": "^22.20.8",
+    "@vitest/coverage-v8": "^4.1.12",
+    "eslint": "^10.17.0",
+    "tsup": "^8.5.1",
+    "tsx": "^4.23.16",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^4.1.12",
+    "zod": "^4.6.7"
+  },
+  "overrides": {
+    "tsup": {
+      "esbuild": "^0.28.2"
+    }
+  }
+}

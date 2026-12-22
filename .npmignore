@@ -1,0 +1,23 @@
+# package.json "files" decides what ships; this list is the second line.
+src/
+tests/
+scripts/
+kb/
+coverage/
+.github/
+.claude/
+.idea/
+.DS_Store
+.env*
+*.token
+token-cache*.json
+credentials.json
+config.example.json
+dist/metafile-esm.json
+eslint.config.mjs
+tsconfig.json
+tsup.config.ts
+vitest.config.ts
+CLAUDE.md
+CODE_OF_CONDUCT.md
+SECURITY.md

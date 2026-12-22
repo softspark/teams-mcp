@@ -7,3 +7,7 @@ token-cache*.json
 credentials.json
 .idea/
 .DS_Store
+.vscode/
+*.tsbuildinfo
+*.tgz
+npm-debug.log*
