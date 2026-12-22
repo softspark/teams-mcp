@@ -9,6 +9,7 @@ import { listChannels, readChannel, sendChannelMessage } from '../operations/cha
 import { listChats, readChat } from '../operations/chats.js';
 import { getLiveChanges } from '../operations/live-changes.js';
 import { findPerson, searchMessages } from '../operations/lookup.js';
+import { readChannelPicture, readPicture } from '../operations/pictures.js';
 import type { Runtime } from '../operations/runtime.js';
 import { sendMessage } from '../operations/send.js';
 import type { Session } from '../operations/session.js';
@@ -33,6 +34,16 @@ const idempotencyKey = z
   .max(200)
   .describe('Unique name of THIS message. Repeat the call with the same key after an error or a timeout: it is never sent twice.');
 const dryRun = z.boolean().default(false).describe('Check everything and show the recipients without sending.');
+const checkOnly = z
+  .boolean()
+  .default(false)
+  .describe('Only look what became of an earlier call with this key and the same arguments. Never sends. Not together with dry_run.');
+const messageId = z.string().max(100).describe('Id of the message that shows the picture.');
+const pictureId = z.string().max(1100).describe('picture_id from the pictures of that message.');
+
+/** Both together would leave open which question is answered. */
+const isOneMode = (args: { dry_run: boolean; check_only: boolean }): boolean => !(args.dry_run && args.check_only);
+const ONE_MODE = { message: 'dry_run and check_only exclude each other' };
 
 export interface Tool {
   readonly name: string;
@@ -84,13 +95,21 @@ const chatTools: readonly Tool[] = [
   }),
   inProfile({
     name: 'read_chat',
-    description: 'Reads the messages of one chat as markdown, newest first, with quotes, mentions and attachment names.',
+    description:
+      'Reads the messages of one chat as markdown, newest first, with quotes, mentions, reactions, the names of files and pictures, and a link to each message.',
     input: z.strictObject({ profile, chat_id: chatId, limit: limit(50, 20), cursor }),
     readOnly: true,
     handle: async (session, args) => {
       const { messages, ...own } = await readChat(session, args);
       return { own, teams: { messages } };
     },
+  }),
+  inProfile({
+    name: 'read_picture',
+    description: 'Fetches one picture that was pasted into a message of a chat: PNG, JPEG, GIF or WebP, at most 10 MB. Files are not fetched.',
+    input: z.strictObject({ profile, chat_id: chatId, message_id: messageId, picture_id: pictureId }),
+    readOnly: true,
+    handle: async (session, args) => ({ own: {}, picture: await readPicture(session, args) }),
   }),
   inProfile({
     name: 'get_changes',
@@ -147,11 +166,12 @@ const chatTools: readonly Tool[] = [
       reply_to: z.string().max(100).optional().describe('Message id of the same chat to quote.'),
       idempotency_key: idempotencyKey,
       dry_run: dryRun,
-    }),
+      check_only: checkOnly,
+    }).refine(isOneMode, ONE_MODE),
     readOnly: false,
     handle: async (session, args) => {
-      const { chat, mentions, ...own } = await sendMessage(session, args);
-      return { own, teams: { chat, mentions } };
+      const { recipients, ...own } = await sendMessage(session, args);
+      return { own, ...(recipients ? { teams: { ...recipients } } : {}) };
     },
   }),
 ];
@@ -175,6 +195,19 @@ const channelTools: readonly Tool[] = [
     },
   }),
   inProfile({
+    name: 'read_channel_picture',
+    description: 'Like read_picture, for a message of a channel. Optional feature.',
+    input: z.strictObject({
+      profile,
+      channel_id: channelId,
+      message_id: messageId,
+      thread_id: z.string().max(100).optional().describe('For a picture in a reply: id of the first message of the thread.'),
+      picture_id: pictureId,
+    }),
+    readOnly: true,
+    handle: async (session, args) => ({ own: {}, picture: await readChannelPicture(session, args) }),
+  }),
+  inProfile({
     name: 'send_channel_message',
     description: "Sends a message to a channel in the user's own name, or a reply to a message there. Optional feature.",
     input: z.strictObject({
@@ -184,11 +217,12 @@ const channelTools: readonly Tool[] = [
       reply_to: z.string().max(100).optional().describe('Id of the first message of the thread to answer.'),
       idempotency_key: idempotencyKey,
       dry_run: dryRun,
-    }),
+      check_only: checkOnly,
+    }).refine(isOneMode, ONE_MODE),
     readOnly: false,
     handle: async (session, args) => {
       const { mentions, ...own } = await sendChannelMessage(session, args);
-      return { own, teams: { mentions } };
+      return { own, ...(mentions ? { teams: { mentions } } : {}) };
     },
   }),
 ];

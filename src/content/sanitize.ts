@@ -14,7 +14,7 @@ const HIDDEN =
   // eslint-disable-next-line no-control-regex
   /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u061C\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u{E0000}-\u{E0FFF}]/gu;
 
-const MAX_TEXT = 8000;
+export const MAX_TEXT = 8000;
 const MAX_LABEL = 200;
 
 export function stripHidden(text: string): string {

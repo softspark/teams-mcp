@@ -35,12 +35,29 @@ signed in with before. To change the account run `teams-mcp logout --profile <na
 was changed. Run `teams-mcp login`. The running server notices it by itself.
 
 **The browser is on another machine** (SSH, container). The sign-in page returns to `localhost` of the
-machine where `teams-mcp login` runs. Sign in where the browser is, or use `--device-code`.
+machine where `teams-mcp login` runs. Use
+[`teams-mcp login --paste`](../howto/setup.md#sign-in-without-a-browser-on-the-machine).
+
+**`login --paste` says that the code was too old or already used.** Microsoft's code is good for about a
+minute and for one use. Start again and paste the address right after the sign-in.
+
+**`login --paste` does not accept the address.** It must be the one of this attempt, complete, and start with
+`http://localhost:`. Some browsers hide the beginning or shorten the address: click into the address bar,
+select all, then copy.
+
+**`NO_CONNECTION`.** Microsoft cannot be reached: no network, a proxy, or the login page of a hotel or train.
+The sign-in is still good. Repeat when the network is back.
 
 ## Reading
 
 **A chat is missing in `get_changes`.** Look at `idle_chats_left_out`: chats without a message in 30 days
 are not watched. Raise `watch_days` in `config.json`, or name the chats with `profile allow-chat`.
+
+**A chat is missing everywhere, or `CHAT_NOT_ALLOWED`.** `teams-mcp profile list` shows whether the profile is
+limited to some chats or leaves some out. `profile unblock-chat` takes a chat off the second list.
+
+**A picture has no `picture_id`.** It was not pasted into Teams but comes from another address, such as an
+animated GIF. teams-mcp does not fetch from other addresses. Open the message with `web_url`.
 
 **`POLLING_LIMIT`.** A timer asked more than once a day. Microsoft does not allow more
 ([Tools, Polling](../reference/api.md#get_changes)). Let a person ask, or wait until `next_run_at`.
@@ -56,7 +73,7 @@ are not watched. Raise `watch_days` in `config.json`, or name the chats with `pr
 ## Sending
 
 **`SEND_OUTCOME_UNKNOWN`.** The connection broke while a message was on its way. Repeat with the same key:
-if the message is in the chat, the answer is `already_sent`. If it surely is not there, send it with a new
+if the message is in the chat, the answer is `already_sent`. With `check_only` the call cannot send. If it surely is not there, send it with a new
 key.
 
 **`MENTION_UNRESOLVED`.** Take the address from the members in the answer of a `dry_run`.

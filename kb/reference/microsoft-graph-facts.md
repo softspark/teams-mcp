@@ -11,7 +11,8 @@ description: "Every Microsoft fact teams-mcp relies on (permissions, consent, pa
 
 # Microsoft Graph facts behind teams-mcp
 
-All pages were read on 2026-12-21, Graph version v1.0 unless noted. When a page and this file
+All pages were read on 2026-12-21, the ones for reactions, pictures, links and the pasted sign-in on
+2026-12-22, Graph version v1.0 unless noted. When a page and this file
 disagree, the page wins: correct this file and the code that cites it.
 
 ## Calls and permissions
@@ -27,6 +28,8 @@ Personal Microsoft accounts are not supported by any of the Teams calls.
 | Chat members | `GET /chats/{id}/members` | `Chat.ReadBasic` | [List members of a chat](https://learn.microsoft.com/en-us/graph/api/chat-list-members?view=graph-rest-1.0) |
 | `read_chat`, `get_changes` | `GET /chats/{id}/messages` | `Chat.Read` | [List messages in a chat](https://learn.microsoft.com/en-us/graph/api/chat-list-messages?view=graph-rest-1.0) |
 | Reply target exists | `GET /chats/{id}/messages/{id}` | `Chat.Read` | [Get chatMessage](https://learn.microsoft.com/en-us/graph/api/chatmessage-get?view=graph-rest-1.0) |
+| `read_picture` | `GET /chats/{id}/messages/{id}/hostedContents/{id}/$value` | `Chat.Read` | [Get chatMessageHostedContent](https://learn.microsoft.com/en-us/graph/api/chatmessagehostedcontent-get?view=graph-rest-1.0) |
+| `read_channel_picture` | `GET /teams/{id}/channels/{id}/messages/{id}[/replies/{id}]/hostedContents/{id}/$value` | `ChannelMessage.Read.All` | same page |
 | `search_messages` | `POST /search/query` | `Chat.Read` for `chatMessage` | [Search API overview](https://learn.microsoft.com/en-us/graph/api/resources/search-api-overview?view=graph-rest-1.0) |
 | `send_message` | `POST /chats/{id}/messages` | `ChatMessage.Send` | [Send message in a chat](https://learn.microsoft.com/en-us/graph/api/chat-post-messages?view=graph-rest-1.0) |
 | `send_message` with `reply_to` | `POST /chats/{id}/messages/replyWithQuote` | `ChatMessage.Send` | [Reply with quote](https://learn.microsoft.com/en-us/graph/api/chatmessage-replywithquote?view=graph-rest-1.0) |
@@ -101,6 +104,39 @@ Personal Microsoft accounts are not supported by any of the Teams calls.
 - A message with mentions is HTML with `<at id="0">Name</at>` and a matching `mentions` entry
   ([chatMessageMention](https://learn.microsoft.com/en-us/graph/api/resources/chatmessagemention?view=graph-rest-1.0)).
 
+## Reactions, pictures and links
+
+Read on 2026-12-22.
+
+- `reactions[]` of a message: `reactionType` is a Unicode character, `custom`, or one of the older names
+  `like`, `angry`, `sad`, `laugh`, `heart`, `surprised`; `displayName` is the name of the reaction; of `user`
+  only the part `user` has a value
+  ([chatMessageReaction](https://learn.microsoft.com/en-us/graph/api/resources/chatmessagereaction?view=graph-rest-1.0)).
+  In the example for a chat message the people have an `id`, but `displayName: null`
+  ([Get chatMessage](https://learn.microsoft.com/en-us/graph/api/chatmessage-get?view=graph-rest-1.0), example 4).
+- A pasted picture is *hosted content*: images and code snippets. Files are not
+  ([chatMessageHostedContent](https://learn.microsoft.com/en-us/graph/api/resources/chatmessagehostedcontent?view=graph-rest-1.0)).
+  The message shows it as
+  `<img src="https://graph.microsoft.com/v1.0/chats/{id}/messages/{id}/hostedContents/{id}/$value">`
+  ([List messages in a chat](https://learn.microsoft.com/en-us/graph/api/chat-list-messages?view=graph-rest-1.0)).
+- `$value` answers with the bytes and a `content-type`. The page names no size limit, supports no OData query
+  parameters, and does not work for messages in deleted threads
+  ([Get chatMessageHostedContent](https://learn.microsoft.com/en-us/graph/api/chatmessagehostedcontent-get?view=graph-rest-1.0)).
+  The 10 MB are a limit of teams-mcp.
+- `webUrl` of a message is a "Read-only. Link to the message in Microsoft Teams."
+  ([chatMessage](https://learn.microsoft.com/en-us/graph/api/resources/chatmessage?view=graph-rest-1.0)). Every
+  example of a chat message has `null` there, the ones of a channel message have a link.
+- `webUrl` of a chat "should be treated as an opaque blob, and not parsed"
+  ([chat](https://learn.microsoft.com/en-us/graph/api/resources/chat?view=graph-rest-1.0)). teams-mcp checks only
+  that it starts with `https://teams.microsoft.com/`.
+- Where Graph gives no link, teams-mcp builds the documented one:
+  `https://teams.microsoft.com/l/message/{chatId}/{messageId}?context={"contextType":"chat"}` for a message,
+  `https://teams.microsoft.com/l/chat/{chatId}/conversations` for a chat
+  ([Deep links](https://learn.microsoft.com/en-us/microsoftteams/platform/concepts/build-and-test/deep-link-teams)).
+- An attachment with `contentType: reference` is a link to a file, `contentUrl` is its address
+  ([chatMessageAttachment](https://learn.microsoft.com/en-us/graph/api/resources/chatmessageattachment?view=graph-rest-1.0)).
+  Reading the file needs a permission for files, which teams-mcp does not ask for.
+
 ## Paging
 
 Follow `@odata.nextLink` until it is absent
@@ -118,11 +154,14 @@ in requests per second (rps):
 | `GET /me/chats` | 20 | - | 1 |
 | `GET /chats/{id}` | 200 | 1 | 5 |
 | `GET /chats/{id}/messages` | 20 | 1 | - |
+| `GET .../hostedContents/{id}/$value` of a chat | 60 | 1 | - |
 | `POST /chats/{id}/messages` | 20 | 1 | 1 |
 | `GET` channel messages | 20 | 1 | - |
 | `POST` channel messages and replies | 50 | 1 | 1 |
 | Any other Teams GET or POST | 30 | 1 | 1 |
 
+- The row for `hostedContents` was read on 2026-12-22 through a summary of the page. Check it on the page itself
+  before you raise a limit in the code.
 - A sustained rate of about 83 % of these values is checked over a longer window (same page), so
   teams-mcp keeps 1.2 seconds between requests on a 1 rps limit.
 - On `429` wait the seconds in `Retry-After`; without the header, back off exponentially
@@ -158,6 +197,12 @@ names a charge for a call teams-mcp makes. The user needs a work or school accou
   ([Redirect URI restrictions](https://learn.microsoft.com/en-us/entra/identity-platform/reply-url)).
 - PKCE is recommended for all application types, with `S256`
   ([Authorization code flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow)).
+- With `response_mode=query` the browser ends on the redirect address with `code` and `state`, or with `error`
+  and `error_description`. The code expires "typically" after about 1 minute. A public client sends no secret
+  ([Authorization code flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow),
+  2026-12-22). `login --paste` relies on this.
+- A code that is used, expired or unknown is refused with `AADSTS54005`, `AADSTS70008` or `AADSTS70000`
+  ([Error codes](https://learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes), 2026-12-22).
 - Device code: 15 minutes to sign in
   ([Device code flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-device-code)).
   Microsoft recommends that organizations block it wherever possible
@@ -186,7 +231,9 @@ names a charge for a call teams-mcp makes. The user needs a work or school accou
   empties the memory when the file changed elsewhere. This and the next point were read in the package
   source, not on a page.
 - The interactive sign-in of the installed version (7.2.5) uses PKCE with `S256`, a listener on
-  `127.0.0.1` and `form_post`.
+  `127.0.0.1` and `form_post`. It offers no way to paste an address, so `login --paste` uses the library's
+  `getAuthCodeUrl` and `acquireTokenByCode`. Its own network layer sets no time limit for a token request, so
+  teams-mcp passes one with 30 seconds. Read in the package source, 2026-12-22.
 
 ## Open list: what no page says
 
@@ -207,3 +254,11 @@ names a charge for a call teams-mcp makes. The user needs a work or school accou
    repeating a GET "over and over again".
 8. The largest message size. teams-mcp sends at most 4000 characters.
 9. The throttling limit of `/search/query` and `/users` for this use. Both honour `Retry-After`.
+10. Whether `$value` of a picture answers directly or with a redirect. teams-mcp follows none, so a redirect
+    would end in an error.
+11. Whether people who reacted come with a name in real chats. Without one only `person_id` is returned.
+12. Whether a link without the organization in it opens the right one for a user of several. The documented
+    links have no place for it.
+13. Whether List chats returns `webUrl` for every chat. Without it teams-mcp builds the documented link.
+14. Whether the browser keeps the whole address when nothing answers at `localhost`, and whether one minute is
+    enough to paste it.

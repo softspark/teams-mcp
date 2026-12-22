@@ -110,7 +110,7 @@ export class World {
       paths: this.paths,
       clock: this.clock,
       graphOrigin: this.graph.origin,
-      signInNetwork: this.signIn,
+      signInFetch: (input, init) => this.signIn.fetch(String(input), init),
       relayFetch: (input, init) => this.relayFetch(input, init),
     });
   }

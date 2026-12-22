@@ -39,16 +39,36 @@ You will receive a response within 48 hours. We will:
 - `teams-mcp logout` deletes the file. To end the session everywhere, revoke the sessions of the account in Microsoft Entra.
 - Tokens are sent only to `login.microsoftonline.com` and `graph.microsoft.com`, never to a relay. Page links to any other host are refused, redirects are not followed, and no setting changes the address.
 
+### Sign-in by a pasted address
+
+`teams-mcp login --paste` is the browser sign-in for a machine without a browser. The address you paste holds
+a one-time code.
+
+- The same checks as in the normal flow: PKCE with `S256`, and a random 256-bit `state` that is compared before anything is sent. The address must be the `http://localhost:<port>` of this attempt.
+- The code alone opens nothing: it needs the PKCE verifier, which stays in the memory of the waiting process. Still, paste the address only there, not into a chat or a ticket.
+- An attempt ends after 10 minutes, after three wrong addresses, or with the first code that is sent to Microsoft. No code is sent twice.
+- The address is not shown while you paste it, and it is not in any output, error or file.
+- Somebody could send you a sign-in page of their own attempt and ask for the address you end on. Then they would be signed in as you. **Open only an address that your own `teams-mcp login` printed, and give the result to nobody.**
+
 ### Text written by others
 
 - Everything from Teams is returned in the field `untrusted_teams_content`, next to a notice that it is data. JSON escaping keeps a message from leaving that field.
 - Invisible characters, direction overrides and tag characters are removed. Images are not rendered; only `http`, `https` and `mailto` links are kept.
-- This lowers the risk of prompt injection. It cannot remove it: a model may still follow a text it reads. Let the client ask before `send_message`, limit a profile to chosen chats (`profile allow-chat`), or switch sending off (`profile disable <name> send`).
+- A pasted picture is fetched only on request, only from Microsoft Graph, and only from the message that was named; an address in the message text is never followed. PNG, JPEG, GIF and WebP pass, recognised by their first bytes, up to 10 MB. SVG is refused because it can hold scripts. A picture can also show an instruction, so it comes with the same notice as a text.
+- `web_url` leads to `https://teams.microsoft.com/` only. The link of an attached file is given for `https` addresses without a user name, but its host is not checked: whoever wrote the message chose it.
+- This lowers the risk of prompt injection. It cannot remove it: a model may still follow a text it reads. Let the client ask before `send_message`, limit a profile to chosen chats (`profile allow-chat`), leave chats out (`profile block-chat`), or switch sending off (`profile disable <name> send`).
 
 ### Sending
 
 - An idempotency key is written to disk before a message leaves. A key never sends twice; when the outcome is unknown, the call says so and does not guess.
 - The record keeps hashes of the key and the text, the chat id and the message id. It does not keep the text.
+
+### Chats that are left out
+
+- A chat in `blocked_chats` is never listed, read, searched or written to. teams-mcp enforces this, not Microsoft: the sign-in itself could still read the chat.
+- To list chats and to search, teams-mcp asks Microsoft for all of them and drops the left-out ones from the answer.
+- With a relay, Microsoft still delivers the encrypted messages of such a chat. teams-mcp drops them without decrypting them, and the relay deletes them with the next acknowledgement. A notification that does not name its chat in the documented form is not decrypted either; its period is read from Microsoft instead.
+- The name stands in the open part of the notification, which Microsoft does not sign. Somebody who controls the relay could put the name of another chat there. Such a message is decrypted in memory, and then dropped because the signed part names the left-out chat. It is never returned or stored.
 
 ### Logs and errors
 
@@ -111,7 +131,8 @@ In scope:
 - Data or messages that cross from one profile to another
 - Text from Teams that leaves its marked field
 - A message that is sent twice, or to another chat than named
-- Ways around the switched-off features or the list of allowed chats
+- Ways around the switched-off features or the lists of allowed and left-out chats
+- A sign-in address or code that shows up in an output, an error or a file
 - A relay that stores or hands out what it should refuse, crosses mailboxes, or logs payload
 
 Out of scope:

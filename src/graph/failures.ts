@@ -2,10 +2,14 @@
 // Copyright 2024-2026 Lukasz Krzemien (biuro@softspark.eu)
 // Source: https://github.com/softspark/teams-mcp
 
+import { consentDetails } from '../auth/scopes.js';
 import type { ErrorCode } from '../errors/index.js';
 import { GraphError } from '../errors/index.js';
+import { readStart } from './body.js';
 
 const BASE_DELAY_MS = 1000;
+/** An error of Microsoft Graph is a short JSON document. */
+const MAX_ERROR_BYTES = 65_536;
 const TRANSIENT = new Set([0, 429, 500, 502, 503, 504]);
 /** The request never reached Microsoft. */
 const NOT_SENT = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH', 'UND_ERR_CONNECT_TIMEOUT']);
@@ -21,20 +25,25 @@ const MESSAGES: Partial<Record<ErrorCode, string>> = {
 };
 
 /** Reads only the error code of an answer; its message can quote user data. */
-export async function graphFailure(response: Response, writes: boolean): Promise<GraphError> {
-  const body = await response.text().catch(() => '');
+export async function graphFailure(response: Response, writes: boolean, scopes: readonly string[]): Promise<GraphError> {
+  const body = await readStart(response, MAX_ERROR_BYTES);
   const code = classify(response.status, body);
   const graphCode = readGraphCode(body);
   return new GraphError(code, MESSAGES[code] ?? 'Microsoft Graph rejected the request.', {
     status: response.status,
-    outcomeUnknown: writes && response.status >= 500,
-    details: { status: response.status, ...(graphCode ? { graph_code: graphCode } : {}) },
+    // 408: a gateway gave up waiting, and nobody says whether the request went on.
+    outcomeUnknown: writes && (response.status >= 500 || response.status === 408),
+    details: {
+      status: response.status,
+      ...(graphCode ? { graph_code: graphCode } : {}),
+      ...(code === 'CONSENT_MISSING' ? consentDetails(scopes) : {}),
+    },
   });
 }
 
 export function networkFailure(error: unknown, writes: boolean): GraphError {
   const notSent = NOT_SENT.has(causeCode(error));
-  return new GraphError('GRAPH_UNAVAILABLE', 'Microsoft Graph could not be reached or did not answer in time.', {
+  return new GraphError('NO_CONNECTION', 'Microsoft Graph could not be reached or did not answer in time.', {
     status: 0,
     outcomeUnknown: writes && !notSent,
   });

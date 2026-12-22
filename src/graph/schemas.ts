@@ -18,6 +18,13 @@ const BodySchema = z.object({ contentType: optionalText, content: optionalText }
 
 const TimeSchema = z.iso.datetime({ offset: true });
 
+const ReactionSchema = z.object({
+  /** A character such as 👍, `custom`, or an older name such as `like`. */
+  reactionType: optionalText,
+  displayName: optionalText,
+  user: z.object({ user: IdentitySchema.nullish() }).nullish(),
+});
+
 export const MessageSchema = z.object({
   id: z.string(),
   messageType: optionalText,
@@ -26,15 +33,26 @@ export const MessageSchema = z.object({
   lastEditedDateTime: TimeSchema.nullish(),
   deletedDateTime: TimeSchema.nullish(),
   importance: optionalText,
+  /** Set for channel messages; Microsoft's examples show null for chats. */
+  webUrl: optionalText,
   subject: optionalText,
   from: FromSchema,
   body: BodySchema.nullish(),
   attachments: z
-    .array(z.object({ id: optionalText, contentType: optionalText, name: optionalText, content: optionalText }))
+    .array(
+      z.object({
+        id: optionalText,
+        contentType: optionalText,
+        contentUrl: optionalText,
+        name: optionalText,
+        content: optionalText,
+      }),
+    )
     .nullish(),
   mentions: z
     .array(z.object({ mentionText: optionalText, mentioned: z.object({ user: IdentitySchema.nullish() }).nullish() }))
     .nullish(),
+  reactions: z.array(ReactionSchema).nullish(),
 });
 
 export const ChannelMessageSchema = MessageSchema.extend({
@@ -48,6 +66,7 @@ export const ChatSchema = z.object({
   id: z.string(),
   topic: optionalText,
   chatType: optionalText,
+  webUrl: optionalText,
   viewpoint: z.object({ lastMessageReadDateTime: optionalText }).nullish(),
   lastMessagePreview: z
     .object({

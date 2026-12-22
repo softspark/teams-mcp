@@ -43,8 +43,9 @@ parts of the portal now and then.
 
 ## 3. Allow device code (optional)
 
-Only for a machine without a browser. Microsoft advises organizations to block this way of signing in, so
-leave it off unless you need it.
+A machine without a browser does not need this: `teams-mcp login --paste` works with step 2 alone
+([how](setup.md#sign-in-without-a-browser-on-the-machine)). Microsoft advises organizations to block device
+codes, so leave this off unless you want them.
 
 1. Under **Manage** select **Authentication**, then find **Allow public client flows** (in the older view under **Advanced settings**).
 2. Select **Yes** and **Save**.

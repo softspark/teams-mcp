@@ -39,7 +39,7 @@ export class PollGuard {
     const age = previous ? now - previous.started_at : Number.POSITIVE_INFINITY;
     if (previous && age < POLL_INTERVAL_MS) {
       const isRetry = previous.start_mark === startMark && age < RETRY_WINDOW_MS && previous.retries < MAX_RETRIES;
-      if (!isRetry) throw tooEarly(previous.started_at + POLL_INTERVAL_MS);
+      if (!isRetry) throw tooEarly(previous.started_at + POLL_INTERVAL_MS, now);
       await this.save(path, { ...previous, retries: previous.retries + 1 });
       return;
     }
@@ -51,13 +51,13 @@ export class PollGuard {
   }
 }
 
-function tooEarly(next: number): TeamsMcpError {
+function tooEarly(next: number, now: number): TeamsMcpError {
   const nextRun = new Date(next).toISOString();
   return new TeamsMcpError(
     'POLLING_LIMIT',
     `Microsoft allows an application to poll Teams once per day. The next scheduled run is possible at ${nextRun}. ` +
       'A read the user asks for is not polling: use trigger "user" for it.',
-    { next_run_at: nextRun },
+    { next_run_at: nextRun, retry_after_seconds: Math.ceil((next - now) / 1000) },
   );
 }
 

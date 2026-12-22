@@ -34,8 +34,25 @@ teams-mcp login --profile contoso
 teams-mcp doctor
 ```
 
-`login` opens the browser. On a machine without one use `teams-mcp login --profile contoso --device-code`;
-many organizations block that.
+`login` opens the browser.
+
+### Sign in without a browser on the machine
+
+On a server, in a container or over SSH:
+
+```bash
+teams-mcp login --profile contoso --paste
+```
+
+1. Open the printed address in a browser on any machine and sign in.
+2. The browser ends on a page it cannot open. Its address starts with `http://localhost:`.
+3. Copy the whole address, paste it into the terminal and press Enter. Nothing appears while you paste.
+
+Do step 3 at once: Microsoft's code in the address is good for about a minute. If it was too late, start
+again. The address holds a one-time code, so paste it nowhere else, and open only an address that your own
+`login` printed ([why](../../SECURITY.md#sign-in-by-a-pasted-address)).
+
+`--device-code` is another way; many organizations block it.
 
 ## 4. Connect an MCP client
 
@@ -88,7 +105,10 @@ teams-mcp profile set-default contoso
 teams-mcp profile disable contoso send                      # read only
 teams-mcp profile allow-chat contoso contoso/chat/19:...    # only this chat, repeat for more
 teams-mcp profile allow-all-chats contoso                   # lift the limit
+teams-mcp profile block-chat contoso contoso/chat/19:...    # never this chat; unblock-chat undoes it
 ```
+
+A left-out chat stays out, also when it is on the list of allowed ones.
 
 ## Live messages
 

@@ -68,6 +68,12 @@ refuses to echo `<`, `>` and control characters.
 - Senders: 20.20.32.0/19, 20.190.128.0/18, 20.231.128.0/19 and 40.126.0.0/18 on TCP 443 in the public cloud
   ([Additional endpoints](https://learn.microsoft.com/en-us/microsoft-365/enterprise/additional-office365-ip-addresses-and-urls)).
 
+- `resource` of a notification is "the URI of the resource that emitted the change notification relative to
+  `https://graph.microsoft.com`"
+  ([changeNotification](https://learn.microsoft.com/en-us/graph/api/resources/changenotification?view=graph-rest-1.0),
+  2026-12-22). The sample for a chat message has `chats('19:...@unq.gbl.spaces')/messages('1612289765949')`:
+  no leading slash, nothing encoded (Messages, 2026-12-22). teams-mcp decrypts only what names its chat this way.
+
 ## Encryption
 
 From Resource data:
@@ -137,3 +143,6 @@ From Resource data, checked by the relay for each notification with content:
    a year.
 8. Whether `lastEditedDateTime` and `lastModifiedDateTime` are equal after an edit. Up to 5 seconds apart
    count as `edited`, more as `touched`.
+9. What `resource` holds for a subscription to `/users/{id}/chats/getAllMessages`. The pages have no sample for
+   it. With another form than `chats('...')/messages('...')` every notification would count as refused, and
+   changes would come only from reading Microsoft directly.

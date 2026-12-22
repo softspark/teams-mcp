@@ -44,6 +44,12 @@ describe('files and settings', () => {
     await expect(createPrivateFile(join(directory, 'x'.repeat(300)), '')).rejects.toThrow();
   });
 
+  it('leaves no half-written file behind that would look like a finished one', async () => {
+    await expect(createPrivateFile(path, Symbol('not a text') as never)).rejects.toThrow();
+    expect(await readdir(directory)).toEqual([]);
+    expect(await createPrivateFile(path, 'x')).toBe(true);
+  });
+
   it('does not poll when its record is damaged', async () => {
     await writeFile(join(directory, 'contoso.json'), '{}');
     await expect(new PollGuard(directory).begin('contoso', 'mark', 0)).rejects.toMatchObject({ code: 'STATE_CORRUPT' });

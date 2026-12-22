@@ -10,8 +10,9 @@ import { cleanLabel } from '../content/sanitize.js';
 import { TeamsMcpError } from '../errors/index.js';
 import type { Member, Message } from '../graph/schemas.js';
 import type { OutgoingMessage } from '../graph/teams-api.js';
-import { deliverOnce } from './deliver.js';
-import { fromHandle, requireAllowedChat, toHandle } from './ids.js';
+import type { Attempt, DeliveryView } from './deliver.js';
+import { deliverOnce, findDelivered, viewDelivery } from './deliver.js';
+import { fromHandle, requireAllowedChat } from './ids.js';
 import type { Session } from './session.js';
 import type { ChatView } from './views.js';
 import { viewChat } from './views.js';
@@ -22,14 +23,12 @@ export interface SendInput {
   readonly reply_to?: string | undefined;
   readonly idempotency_key: string;
   readonly dry_run: boolean;
+  readonly check_only: boolean;
 }
 
-export interface SendResult {
-  readonly status: 'dry_run' | 'sent' | 'already_sent';
-  readonly message_id?: string;
-  readonly sent_at?: string;
-  readonly mentions: readonly string[];
-  readonly chat: ChatView;
+export interface SendResult extends DeliveryView {
+  /** Missing with `check_only`, which does not ask for the chat. */
+  readonly recipients?: { readonly mentions: readonly string[]; readonly chat: ChatView };
 }
 
 /** The two clocks, ours and Microsoft's, may differ by this much. */
@@ -37,10 +36,12 @@ const CLOCK_TOLERANCE_MS = 5 * 60_000;
 
 export async function sendMessage(session: Session, input: SendInput): Promise<SendResult> {
   const { profile, api } = session;
-  requireFeature(profile, 'send');
   const chatId = fromHandle(profile, 'chat', input.chat_id);
-  requireAllowedChat(profile, chatId);
   const replyTo = input.reply_to === undefined ? undefined : fromHandle(profile, 'message', input.reply_to);
+  const attempt = { key: input.idempotency_key, target: chatId, identity: [input.text, replyTo ?? ''] };
+  if (input.check_only) return checkMessage(session, input.text, attempt);
+  requireFeature(profile, 'send');
+  requireAllowedChat(profile, chatId);
   requireSendableText(input.text);
 
   const [chat, members] = await Promise.all([api.getChat(chatId), api.listMembers(chatId)]);
@@ -49,22 +50,34 @@ export async function sendMessage(session: Session, input: SendInput): Promise<S
   if (replyTo !== undefined) await api.getMessage(chatId, replyTo);
 
   const message = composeMessage(input.text, targets);
-  const answer = { mentions: [...targets.values()].map((target) => target.name), chat: viewChat(session, chat, members) };
-  if (input.dry_run) return { status: 'dry_run', ...answer };
+  const recipients = { mentions: [...targets.values()].map((target) => target.name), chat: viewChat(session, chat, members) };
+  if (input.dry_run) return { status: 'dry_run', recipients };
 
   const result = await deliverOnce(session, {
-    key: input.idempotency_key,
-    target: chatId,
-    identity: [input.text, replyTo ?? ''],
+    ...attempt,
     send: () => api.sendToChat(chatId, message, replyTo),
     findSent: (startedAt, known) => findSent(session, chatId, message, { startedAt, known }),
   });
-  return {
-    status: result.status,
-    message_id: toHandle(profile, 'message', result.messageId),
-    sent_at: result.sentAt,
-    ...answer,
-  };
+  return { ...viewDelivery(profile, result), recipients };
+}
+
+/**
+ * The record comes first: a chat that is gone, or a member who left, must not
+ * hide that the message was sent. Only an attempt that was cut off is looked
+ * up in the chat, and only there the limits of the profile matter.
+ */
+async function checkMessage(session: Session, text: string, attempt: Attempt): Promise<SendResult> {
+  const { profile, api } = session;
+  const chatId = attempt.target;
+  const result = await findDelivered(session, {
+    ...attempt,
+    findSent: async (startedAt, known) => {
+      requireAllowedChat(profile, chatId);
+      const targets = resolveMembers(session, mentionReferences(text), await api.listMembers(chatId));
+      return findSent(session, chatId, composeMessage(text, targets), { startedAt, known });
+    },
+  });
+  return viewDelivery(profile, result);
 }
 
 /** A mention must name exactly one member of the chat, by e-mail address or person id. */

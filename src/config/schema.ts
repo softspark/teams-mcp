@@ -33,6 +33,8 @@ export const ProfileSchema = z.strictObject({
   features: FeaturesSchema.prefault({}),
   /** When set, no other chat can be read or written. */
   allowed_chats: z.array(z.string().regex(CHAT_ID)).optional(),
+  /** Chats that are never read or written, also when `allowed_chats` names them. */
+  blocked_chats: z.array(z.string().regex(CHAT_ID)).optional(),
   /** Chats without a new message for this many days are left out of get_changes. */
   watch_days: z.number().int().min(1).max(365).default(30),
   /** Relay that receives change notifications; written by `teams-mcp relay set`. */

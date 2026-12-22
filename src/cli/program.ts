@@ -12,17 +12,8 @@ import { VERSION } from '../version.js';
 import { registerLiveCommands } from './commands/live.js';
 import { registerProfileCommands } from './commands/profile.js';
 import { registerSignInCommands } from './commands/sign-in.js';
-
-/** What the commands touch outside this package; tests replace it. */
-export interface CliContext {
-  readonly runtime: Runtime;
-  readonly print: (line: string) => void;
-  readonly printError: (line: string) => void;
-  readonly openBrowser: (url: string) => Promise<boolean>;
-  readonly serve: (runtime: Runtime) => Promise<void>;
-  /** Asked after each round of `watch`. */
-  readonly keepWatching: () => boolean;
-}
+import type { CliContext } from './context.js';
+import { openHiddenPrompt } from './prompt.js';
 
 function defaultContext(): CliContext {
   return {
@@ -30,6 +21,7 @@ function defaultContext(): CliContext {
     print: (line) => void process.stdout.write(`${line}\n`),
     printError: (line) => void process.stderr.write(`${line}\n`),
     openBrowser: (url) => openBrowser(url),
+    openPrompt: () => openHiddenPrompt(),
     serve: (runtime) => serve(runtime),
     keepWatching: () => true,
   };

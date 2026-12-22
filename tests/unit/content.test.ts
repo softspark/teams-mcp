@@ -21,7 +21,7 @@ describe('htmlToMarkdown', () => {
     ['entities', '&lt;b&gt; &#65;&#x42; &unknown; &nbsp;', '<b> AB &unknown;'],
     ['a comparison that is not markup', '1 < 2', '1 < 2'],
   ])('renders %s', (_name, html, expected) => {
-    expect(htmlToMarkdown(html)).toBe(expected);
+    expect(htmlToMarkdown(html).text).toBe(expected);
   });
 });
 

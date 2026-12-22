@@ -57,6 +57,10 @@ async function writeAndSync(path: string, content: string): Promise<void> {
   try {
     await file.writeFile(content, 'utf-8');
     await file.sync();
+  } catch (error) {
+    // A half-written file would look like a finished one to the next reader.
+    await rm(path, { force: true });
+    throw error;
   } finally {
     await file.close();
   }

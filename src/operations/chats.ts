@@ -11,7 +11,7 @@ import { PositionSchema, readPage, stopAfter } from './pages.js';
 import type { Session } from './session.js';
 import { decodeToken, encodeToken } from './tokens.js';
 import type { ChatView, MessageView, PersonView } from './views.js';
-import { bodyText, viewChat, viewMessage, viewSender } from './views.js';
+import { renderBody, viewChat, viewMessage, viewSender } from './views.js';
 
 /** Graph expands at most this many members in a list of chats. */
 const MAX_EXPANDED_MEMBERS = 25;
@@ -74,7 +74,7 @@ export async function readChat(
   const position = isCut ? stopAfter(messages, 'createdDateTime', start) : page.position;
   return {
     chat_id: input.chat_id,
-    messages: messages.map((message) => viewMessage(session, message)),
+    messages: messages.map((message) => viewMessage(session, message, chatId)),
     next_cursor: position ? encodeToken(session, 'cursor', { chat: chatId, position }) : null,
   };
 }
@@ -94,7 +94,7 @@ function viewItem(session: Session, chat: Chat): ChatListItem {
       ? {
           sent_at: last.createdDateTime,
           from: viewSender(session, last.from),
-          preview: last.isDeleted ? '(deleted)' : cleanLabel(bodyText(last.body)),
+          preview: last.isDeleted ? '(deleted)' : cleanLabel(renderBody(last.body).text),
         }
       : null,
   };

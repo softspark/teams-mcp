@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CliContext } from '../../src/cli/program.js';
+import type { CliContext } from '../../src/cli/context.js';
 import { runCli } from '../../src/cli/program.js';
 import { CLIENT_ID, ME, TENANTS, World } from '../fakes/world.js';
 
@@ -25,7 +25,10 @@ describe('command line', () => {
   const run = async (...args: string[]): Promise<{ code: number; text: string }> => {
     output = [];
     const print = (line: string): void => void output.push(line);
-    const context: CliContext = { runtime: world.runtime(), print, printError: print, openBrowser, serve, keepWatching: () => false };
+    const openPrompt = (): never => {
+      throw new Error('nothing is asked here');
+    };
+    const context: CliContext = { runtime: world.runtime(), print, printError: print, openBrowser, openPrompt, serve, keepWatching: () => false };
     const code = await runCli(['node', 'teams-mcp', ...args], context);
     return { code, text: output.join('\n') };
   };

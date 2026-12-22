@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { CHAT_ID } from '../config/schema.js';
 import { requireFeature } from '../config/store.js';
 import { plainText } from '../content/html.js';
+import { messageLink } from '../content/links.js';
 import { cleanLabel } from '../content/sanitize.js';
 import { InvalidInputError } from '../errors/index.js';
 import type { SearchHit } from '../graph/schemas.js';
@@ -20,6 +21,7 @@ export interface FoundMessage {
   readonly sent_at: string | null;
   readonly from: { readonly name: string; readonly email?: string };
   readonly excerpt: string;
+  readonly web_url?: string;
 }
 
 export interface SearchResult {
@@ -50,6 +52,7 @@ function viewHit(session: Session, hit: SearchHit): FoundMessage[] {
   const { id, chatId, createdDateTime, from } = hit.resource;
   if (!chatId || !CHAT_ID.test(chatId) || !isAllowedChat(session.profile, chatId)) return [];
   const sender = from?.emailAddress;
+  const link = messageLink(null, chatId, id);
   return [
     {
       chat_id: toHandle(session.profile, 'chat', chatId),
@@ -57,6 +60,7 @@ function viewHit(session: Session, hit: SearchHit): FoundMessage[] {
       sent_at: createdDateTime ?? null,
       from: { name: cleanLabel(sender?.name) || 'unknown', ...(sender?.address ? { email: cleanLabel(sender.address) } : {}) },
       excerpt: cleanLabel(plainText(hit.summary ?? '')),
+      ...(link ? { web_url: link } : {}),
     },
   ];
 }

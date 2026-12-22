@@ -11,7 +11,7 @@ import { InvalidInputError, isTeamsMcpError, TeamsMcpError } from '../../errors/
 import { mailboxEntry, newMailboxId } from '../../live/secrets.js';
 import type { LiveLink } from '../../operations/session.js';
 import { Watcher } from '../../operations/watcher.js';
-import type { CliContext } from '../program.js';
+import type { CliContext } from '../context.js';
 
 interface ProfileOption {
   readonly profile?: string;

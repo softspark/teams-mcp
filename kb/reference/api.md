@@ -37,19 +37,37 @@ with a default.
 
 | Tool | Parameters | Returns |
 |---|---|---|
-| `list_profiles` | | Profiles, account, language, state of each feature, missing permissions, `live_messages` (`off`, `not_started`, `live`, `interrupted`) |
-| `list_chats` | `limit` (20, max 50), `unread_only`, `cursor` | Chats, latest first: name, type, members, `unread`, `last_message`. Up to 25 members per chat; `members_may_be_incomplete` says so |
+| `list_profiles` | | Profiles, account, language, state of each feature with `missing_permissions` and `approved_by` or `problem_code`, `approval_url`, `limited_to_chats`, `left_out_chats`, `live_messages` (`off`, `not_started`, `live`, `interrupted`) |
+| `list_chats` | `limit` (20, max 50), `unread_only`, `cursor` | Chats, latest first: name, type, members, `unread`, `last_message`, `web_url`. Up to 25 members per chat; `members_may_be_incomplete` says so |
 | `read_chat` | `chat_id`, `limit` (20, max 50), `cursor` | Messages, newest first |
-| `search_messages` | `query`, `limit` (15, max 25), `cursor` | Matches with an excerpt. `left_out` counts hits outside the allowed chats. Not for guests |
+| `read_picture` | `chat_id`, `message_id`, `picture_id` | [One picture](#pictures) |
+| `search_messages` | `query`, `limit` (15, max 25), `cursor` | Matches with an excerpt and `web_url`. `left_out` counts hits in chats the profile does not read. Not for guests |
 | `find_person` | `query`, `limit` (10, max 25) | People by the beginning of the name, or by the exact address |
 | `list_channels` | `team_id` | Teams, or the channels of one team. Feature `channels` |
 | `read_channel` | `channel_id`, `limit` (20, max 50), `cursor` | Messages with replies. Feature `channels` |
+| `read_channel_picture` | `channel_id`, `message_id`, `thread_id` for a reply, `picture_id` | [One picture](#pictures). Feature `channels` |
 
 A message has `message_id`, `kind` (`message`, `system`, `deleted`), `sent_at`, `version`, `from`, `text`
-as markdown, and when present `edited_at`, `deleted_at`, `subject`, `importance`, `mentions`,
-`attachments` (names only) and `quotes`. A text over 8000 characters is cut and marked `text_shortened`.
+as markdown, and when present:
+
+| Field | |
+|---|---|
+| `edited_at`, `deleted_at`, `subject`, `importance`, `mentions`, `quotes` | |
+| `reactions[]` | `reaction` (the character, an older name such as `heart`, or `custom`), `name`, `count`, `people[]` with `person_id`, `name` when Microsoft gives it, `is_me`. For a chat Microsoft's examples have ids without names: match them with the members |
+| `pictures[]` | One for each picture shown as `[image]` in `text`, in the same order. `name`, and `picture_id` when the picture was pasted into Teams. In a text marked `text_shortened` the pictures of the missing part are not listed; `web_url` leads to them. A person can also type the word `[image]`, so do not count on it alone |
+| `attachments[]` | `name`, `type`, and `link` when it is an `https` address. The file itself is not read |
+| `web_url` | Opens the message in Teams |
+
+A text over 8000 characters is cut and marked `text_shortened`.
 
 A page can hold fewer items than `limit`. Only `next_cursor: null` means the end.
+
+### Pictures
+
+The answer has two parts: the JSON document with `mime_type`, `size_bytes` and a notice, and an MCP `image`
+content with the bytes in base64. The type is read from the content: PNG, JPEG, GIF or WebP. Anything else is
+`PICTURE_NOT_SUPPORTED`, more than 10 MB (10,485,760 bytes) is `PICTURE_TOO_LARGE` with `max_bytes`. Each call
+fetches the picture from Microsoft again; nothing is stored.
 
 ## get_changes
 
@@ -82,7 +100,7 @@ most 100 per call. Microsoft sets one request per second per chat and 20 per sec
 **Polling.** Microsoft allows an application to poll for changes **once per day**
 ([source](microsoft-graph-facts.md#changes-no-change-feed-for-a-signed-in-user-and-polling-is-restricted)).
 A `schedule` call is therefore accepted once in 23 hours per profile; other ones get `POLLING_LIMIT` with
-`next_run_at`. A run that broke off may be repeated from the same mark three times within an hour, and an
+`next_run_at` and `retry_after_seconds`. A run that broke off may be repeated from the same mark three times within an hour, and an
 unfinished period may always be finished. The server cannot see who calls: a client that passes `user`
 from a timer breaks Microsoft's terms in the name of its user.
 
@@ -96,7 +114,7 @@ same; `period`, `chats_read` and the two chat lists give way to:
 | `source` | `relay` |
 | `live` | `false`: Microsoft does not deliver at the moment, `teams-mcp watch` has to run |
 | `catch_up` | Only after a gap. `state`: `done`, `unfinished` (call again), or `waiting` with `next_run_at`. With `after`, `idle_chats_left_out` and `unreadable_chats` |
-| `refused_notifications` | Notifications that were not encrypted for this profile or were changed on the way. They are not shown; the period is read from Microsoft instead |
+| `refused_notifications` | Notifications that do not name their chat in the documented form, were not encrypted for this profile or were changed on the way. The first ones are not even decrypted. None are shown; the period is read from Microsoft instead |
 
 - `trigger: "schedule"` is accepted at any time. Only catching up after a gap keeps to once per day; until
   then the answer has the live messages and `waiting`.
@@ -105,26 +123,84 @@ same; `period`, `chats_read` and the two chat lists give way to:
 - Messages are in order within an answer. Over several answers a late one can come after a newer one; compare
   `version`. After a gap a message can come twice.
 - A mark stays valid when a relay is added or removed.
+- Messages of a left-out chat are dropped without being decrypted. The chat's name in the open part of the
+  notification decides ([limit](../../SECURITY.md#chats-that-are-left-out)).
 
 ## Sending
 
 | Tool | Parameters |
 |---|---|
-| `send_message` | `chat_id`, `text`, `reply_to`, `idempotency_key`, `dry_run`. Feature `send` |
-| `send_channel_message` | `channel_id`, `text`, `reply_to`, `idempotency_key`, `dry_run`. Feature `channel_send` |
+| `send_message` | `chat_id`, `text`, `reply_to`, `idempotency_key`, `dry_run`, `check_only`. Feature `send` |
+| `send_channel_message` | `channel_id`, `text`, `reply_to`, `idempotency_key`, `dry_run`, `check_only`. Feature `channel_send` |
 
 - `text` is plain, at most 4000 characters. `@{anna@contoso.example}` or `@{contoso/person/...}` mentions
   a person. In a chat it must be a member, otherwise nothing is sent. In a channel only an exact address
   works, and the feature `people` must be on.
 - `reply_to` in a chat sends a quote, in a channel a reply in the thread.
 - `dry_run` checks everything and shows the chat and its members without sending.
-- `status` is `dry_run`, `sent` or `already_sent`.
+- `check_only`, with the arguments of an earlier call, says what became of it and never sends: `already_sent`,
+  `not_sent` when the key was never used, or `SEND_OUTCOME_UNKNOWN`. Not together with `dry_run`. The record on
+  disk answers first, so it works although the chat is gone or a mentioned person left. Only an attempt that
+  was cut off is looked up in the chat. The answer has no `chat` and no `mentions`.
+- `status` is `dry_run`, `sent`, `already_sent` or `not_sent`.
 
 **One key, at most one message**, over restarts, processes and profiles. When an attempt was cut off, a
 repeat with the same key looks for the message in the chat: found means `already_sent`, not found means
 `SEND_OUTCOME_UNKNOWN`. It is never sent a second time. In channels there is no such look, because the
 right to send there does not include the right to read. A key is free again only when Microsoft surely
 refused the message.
+
+**Every error of these two tools has `delivery`:**
+
+| `delivery` | Means | Do |
+|---|---|---|
+| `not_sent` | Nothing left with this key | Solve the reason in `code`, then repeat with the same key. After `IDEMPOTENCY_CONFLICT` use a new one |
+| `unknown` | An attempt with this key may have arrived, whatever `code` says about the last call | Call with `check_only`, or let a person look. Do not use a new key |
+
+It comes from the record on disk. A repeat that fails because the network is gone therefore still says
+`unknown` when the first attempt was cut off.
+
+## For a program that is the client
+
+**One process per profile, for as long as you like.** The server renews the sign-in by itself and keeps no
+messages in memory. It ends when its standard input closes. One process can also serve all profiles; one each
+keeps a failure apart. Processes share the limits of Microsoft but do not know of each other's requests, so do
+not start two for the same profile.
+
+**Four situations a program has to tell apart:**
+
+| Situation | `code` | Details |
+|---|---|---|
+| Sign in again | `NOT_SIGNED_IN`, `SIGN_IN_EXPIRED` | |
+| A permission is missing | `CONSENT_MISSING` | `missing_permissions`; `approved_by`: `administrator`, `usually_administrator` or `usually_user`. The page for the administrator is `approval_url` in `list_profiles` |
+| No connection | `NO_CONNECTION`; `GRAPH_UNAVAILABLE` when Microsoft is reached but fails | Repeat with growing pauses |
+| Limit reached | `THROTTLED`, `POLLING_LIMIT`, and `RELAY_UNAVAILABLE` of a busy relay | `retry_after_seconds` |
+
+When a sign-in (`teams-mcp login`) ends with `CONSENT_MISSING`, `missing_permissions` lists all it asked for:
+Microsoft does not say which of them is not approved. `list_profiles` names them one by one once somebody is
+signed in.
+
+"Usually", because each organization decides who may approve. Codes and fields are stable within a major
+version, the text in `message` is not.
+
+**No answer is an unknown answer.** When the client gives up waiting for a sending tool, or the process ends
+during one, treat it like `delivery: "unknown"`: start again and call with `check_only`. Write the key down
+before the first call.
+
+### Signing in from a program
+
+`teams-mcp login --profile <name> --paste --json` prints one JSON object per line and reads pasted addresses,
+one per line, from standard input.
+
+| `event` | Fields | |
+|---|---|---|
+| `open` | `profile`, `url`, `expires_at`, `permissions` | Show `url` to the user. The browser ends on an `http://localhost:` address; write it to standard input at once |
+| `refused` | `code`, `message`, `attempts_left` | Not the right address; nothing was sent. Ask for it again |
+| `signed_in` | `profile`, `account` | The end, exit code 0 |
+| `failed` | `code`, `message`, details | The end, exit code 1. Start a new one for another attempt |
+
+A running server uses the new sign-in with its next call. The pasted address holds a one-time code: do not log
+it, store it or pass it as a command line argument. Close standard input to give up.
 
 ## Errors
 
@@ -140,11 +216,13 @@ address from Teams.
 | `NOT_SIGNED_IN`, `SIGN_IN_EXPIRED` | `teams-mcp login` is needed |
 | `SIGN_IN_BLOCKED` | A policy of the organization |
 | `SIGN_IN_FAILED`, `WRONG_ACCOUNT` | The registration or the account does not fit the profile |
-| `CONSENT_MISSING` | A permission is not approved; see `teams-mcp doctor` |
+| `CONSENT_MISSING` | A permission is not approved: `missing_permissions`, `approved_by` |
 | `ACCESS_DENIED`, `NOT_FOUND` | Microsoft refused this user, or there is no such thing |
 | `THROTTLED` | Wait `retry_after_seconds` |
-| `GRAPH_UNAVAILABLE`, `GRAPH_REJECTED` | Microsoft did not answer, or refused the request |
-| `POLLING_LIMIT` | A scheduled `get_changes` too early |
+| `NO_CONNECTION` | Microsoft was not reached, or the connection broke |
+| `GRAPH_UNAVAILABLE`, `GRAPH_REJECTED` | Microsoft failed to answer the request, or refused it |
+| `PICTURE_TOO_LARGE`, `PICTURE_NOT_SUPPORTED` | Over 10 MB, or not PNG, JPEG, GIF or WebP |
+| `POLLING_LIMIT` | A scheduled `get_changes` too early. Wait `retry_after_seconds` |
 | `MENTION_UNRESOLVED` | A mentioned person was not found; nothing was sent |
 | `IDEMPOTENCY_CONFLICT` | The key belongs to another message |
 | `SEND_OUTCOME_UNKNOWN` | The message may have arrived; it is not sent again |

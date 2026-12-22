@@ -4,26 +4,20 @@
 
 import type { Command } from 'commander';
 
-import type { LoginMethod } from '../../auth/authenticator.js';
-import { scopesOf } from '../../auth/scopes.js';
 import type { Profile } from '../../config/schema.js';
 import { selectProfile } from '../../config/store.js';
 import { checkRelay } from '../../operations/live-status.js';
 import { adminConsentUrl, diagnose, profileStatus } from '../../operations/status.js';
-import type { CliContext } from '../program.js';
+import type { CliContext } from '../context.js';
 import { stopDelivery } from './live.js';
+import { registerLoginCommand } from './login.js';
 
 interface ProfileOption {
   readonly profile?: string;
 }
 
 export function registerSignInCommands(program: Command, context: CliContext, setExitCode: (code: number) => void): void {
-  program
-    .command('login')
-    .description('Sign in to the organization of a profile')
-    .option('-p, --profile <name>', 'profile to sign in')
-    .option('--device-code', 'sign in on another device; many organizations block this')
-    .action((options: ProfileOption & { deviceCode?: boolean }) => login(context, options));
+  registerLoginCommand(program, context, setExitCode);
   program
     .command('logout')
     .description('Forget the sign-in of a profile on this machine')
@@ -39,24 +33,6 @@ export function registerSignInCommands(program: Command, context: CliContext, se
     .description('Print the page on which an administrator approves the application')
     .option('-p, --profile <name>', 'profile to print it for')
     .action(async (options: ProfileOption) => context.print(adminConsentUrl(await pick(context, options))));
-}
-
-async function login(context: CliContext, options: ProfileOption & { deviceCode?: boolean }): Promise<void> {
-  const profile = await pick(context, options);
-  context.print(`Profile "${profile.name}" asks for: ${scopesOf(profile).join(', ')}`);
-  const method: LoginMethod = options.deviceCode
-    ? { kind: 'device_code', show: context.print }
-    : { kind: 'browser', openBrowser: (url) => showSignInPage(context, url) };
-  const identity = await context.runtime.authenticator(profile).login(method);
-  await context.runtime.config.updateProfile(profile.name, (current) => ({ ...current, account: identity.username }));
-  context.print(`Signed in as ${identity.username}.`);
-}
-
-async function showSignInPage(context: CliContext, url: string): Promise<void> {
-  context.print('Finish the sign-in in the browser window.');
-  if (await context.openBrowser(url)) return;
-  context.print('No browser could be started. Open this address on this machine:');
-  context.print(url);
 }
 
 async function logout(context: CliContext, options: ProfileOption): Promise<void> {

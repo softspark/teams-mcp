@@ -93,7 +93,7 @@ export async function sweep(
   const watched = selectWatched(session, listing.chats, until);
   // Without a mark or a start the call only sets the mark: "from now on".
   const isEmptyWindow = Date.parse(since) >= Date.parse(until);
-  const targets = isEmptyWindow ? [] : remainingTargets(round, watched.ids);
+  const targets = isEmptyWindow ? [] : remainingTargets(session, round, watched.ids);
   const { results, left } = await readTargets(session, targets, { since, until }, limit);
   return summarize(session, { since, round, results, left, idle: watched.idle });
 }
@@ -119,9 +119,10 @@ function selectWatched(session: Session, chats: readonly Chat[], until: string):
   return { ids, idle: allowed.filter((chat) => !isWatched(chat)).length };
 }
 
-function remainingTargets(round: Round, watched: readonly string[]): Target[] {
+function remainingTargets(session: Session, round: Round, watched: readonly string[]): Target[] {
   return [
-    ...round.pending.map(({ chat, position }) => ({ chat, position })),
+    // A mark may be older than the user's decision to leave a chat out.
+    ...round.pending.filter(({ chat }) => isAllowedChat(session.profile, chat)).map(({ chat, position }) => ({ chat, position })),
     ...watched.filter((chat) => chat > round.after).map((chat) => ({ chat, position: null })),
   ];
 }
@@ -191,7 +192,7 @@ function viewChange(session: Session, chat: string, message: Message, since: str
   return {
     chat_id: toHandle(session.profile, 'chat', chat),
     change: classify(message, Date.parse(since)),
-    ...viewMessage(session, message),
+    ...viewMessage(session, message, chat),
     version: timeOf(message, 'lastModifiedDateTime'),
   };
 }

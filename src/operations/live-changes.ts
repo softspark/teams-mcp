@@ -4,9 +4,11 @@
 
 import { createHash } from 'node:crypto';
 
+import { CHAT_ID } from '../config/schema.js';
 import type { ErrorCode } from '../errors/index.js';
 import { GraphError, InvalidInputError, isTeamsMcpError } from '../errors/index.js';
 import type { Message } from '../graph/schemas.js';
+import type { EncryptionKey } from '../live/certificate.js';
 import type { ChatMessage } from '../live/envelope.js';
 import { openMessage } from '../live/envelope.js';
 import type { MessagePage, RelayItem } from '../live/relay-client.js';
@@ -39,7 +41,7 @@ export interface LiveChanges {
   /** False: Microsoft does not deliver at the moment; `teams-mcp watch` has to run. */
   readonly live: boolean;
   readonly catch_up?: CatchUp;
-  /** Notifications that were not encrypted for this profile or were changed on their way. Never shown. */
+  /** Notifications that name no chat, were not encrypted for this profile or were changed on their way. Never shown. */
   readonly refused_notifications?: number;
 }
 
@@ -158,7 +160,11 @@ async function readRelay(state: State, before: readonly ChangeView[], report?: C
   const fresh: ChangeView[] = [];
   let refused = 0;
   for (const item of page.items) {
-    const message = item.notification.encryptedContent ? openMessage(item.notification.encryptedContent, keys) : await fetchDeleted(session, item);
+    // The open part names the chat, and it decides before anything is decrypted. Without a name the
+    // message could be one of a left-out chat, so it stays closed and its period is read from Microsoft.
+    const place = placeOf(item);
+    if (place && !isAllowedChat(session.profile, place.chatId)) continue;
+    const message = place && (await readItem(session, item, place, keys));
     if (message === null) refused += 1;
     if (!message || !isAllowedChat(session.profile, message.chatId) || wasSwept(session, mark.live.swept, message)) continue;
     const change = viewItem(session, item, message);
@@ -196,14 +202,28 @@ function finish(
   return { ...answer, next_mark: encodeMark(session, round ? { ...rest, round } : rest), source: 'relay', live: isDelivering };
 }
 
+interface Place {
+  readonly chatId: string;
+  readonly messageId: string;
+}
+
+/** Null for everything but the documented form: another spelling of an id would slip past the list of left-out chats. */
+function placeOf(item: RelayItem): Place | null {
+  const [, chatId = '', messageId = ''] = RESOURCE.exec(item.notification.resource) ?? [];
+  return CHAT_ID.test(chatId) ? { chatId, messageId } : null;
+}
+
 /**
  * A deletion may come without content. Then nothing in the notification is
  * signed, so Microsoft is asked for this one message. `undefined`: gone.
  */
-async function fetchDeleted(session: Session, item: RelayItem): Promise<ChatMessage | null | undefined> {
-  const [, chatId, messageId] = RESOURCE.exec(item.notification.resource) ?? [];
-  if (chatId === undefined || messageId === undefined) return null;
-  if (!isAllowedChat(session.profile, chatId)) return undefined;
+async function readItem(
+  session: Session,
+  item: RelayItem,
+  { chatId, messageId }: Place,
+  keys: readonly EncryptionKey[],
+): Promise<ChatMessage | null | undefined> {
+  if (item.notification.encryptedContent) return openMessage(item.notification.encryptedContent, keys);
   try {
     return { ...(await session.api.getMessage(chatId, messageId)), chatId };
   } catch (error) {
@@ -230,7 +250,7 @@ function viewItem(session: Session, item: RelayItem, message: ChatMessage): Chan
   return {
     chat_id: toHandle(session.profile, 'chat', message.chatId),
     change: classify(item.notification.changeType, message),
-    ...viewMessage(session, message),
+    ...viewMessage(session, message, message.chatId),
     version: message.lastModifiedDateTime ?? message.createdDateTime,
   };
 }

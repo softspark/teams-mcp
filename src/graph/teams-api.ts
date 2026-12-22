@@ -45,6 +45,11 @@ export interface MessageWindow {
   readonly before?: string;
 }
 
+/** A message in a chat, or in a channel; there a reply is found only below the first message of its thread. */
+export type MessagePlace =
+  | { readonly chatId: string; readonly messageId: string }
+  | { readonly teamId: string; readonly channelId: string; readonly messageId: string; readonly threadId?: string | undefined };
+
 type PageRequest = Omit<GraphRequest<unknown>, 'schema'>;
 
 const READ = ['Chat.Read'];
@@ -114,6 +119,21 @@ export class TeamsApi {
       limits: [limits.perUser('message'), limits.perChat('message', chatId)],
     });
     return data;
+  }
+
+  /** Bytes of a picture that was pasted into a message. */
+  async getPicture(place: MessagePlace, pictureId: string, maxBytes: number): Promise<Buffer> {
+    const isChat = 'chatId' in place;
+    const conversation = isChat ? place.chatId : place.channelId;
+    return this.client.getBytes(
+      {
+        path: `${messagePath(place)}/hostedContents/${enc(pictureId)}/$value`,
+        scopes: isChat ? READ : ['ChannelMessage.Read.All'],
+        limits: [limits.perChat('picture', conversation), limits.perTenant('picture')],
+        headers: { accept: '*/*' },
+      },
+      maxBytes,
+    );
   }
 
   async sendToChat(chatId: string, message: OutgoingMessage, replyTo?: string): Promise<Message> {
@@ -227,4 +247,11 @@ export class TeamsApi {
 
 function channelMessages(channel: { teamId: string; channelId: string }): string {
   return `/teams/${enc(channel.teamId)}/channels/${enc(channel.channelId)}/messages`;
+}
+
+function messagePath(place: MessagePlace): string {
+  if ('chatId' in place) return `/chats/${enc(place.chatId)}/messages/${enc(place.messageId)}`;
+  const { messageId, threadId } = place;
+  const base = channelMessages(place);
+  return threadId === undefined ? `${base}/${enc(messageId)}` : `${base}/${enc(threadId)}/replies/${enc(messageId)}`;
 }

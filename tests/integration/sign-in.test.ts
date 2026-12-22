@@ -114,11 +114,12 @@ describe('sign-in', () => {
           account: ME.contoso.username,
           features: {
             read: { state: 'works' },
-            send: { state: 'missing', missing_permissions: ['ChatMessage.Send'] },
-            people: { state: 'missing', missing_permissions: ['User.ReadBasic.All'] },
+            send: { state: 'missing', missing_permissions: ['ChatMessage.Send'], approved_by: 'usually_user' },
+            people: { state: 'missing', missing_permissions: ['User.ReadBasic.All'], approved_by: 'usually_user' },
             channels: { state: 'off' },
             channel_send: { state: 'off' },
           },
+          approval_url: expect.stringMatching(/\/adminconsent\?client_id=/),
         }),
       ]);
     });
@@ -136,15 +137,27 @@ describe('sign-in', () => {
     expect(denied.raw).not.toContain('secret.person');
   });
 
+  it('names the permissions and who approves them when a sign-in ends without the approval', async () => {
+    world.signIn.approved.delete('Chat.Read');
+    const { profile } = await world.profile('contoso');
+    const openBrowser = async (url: string): Promise<void> => {
+      const { redirectUri, answer } = world.signIn.approve(url);
+      await fetch(redirectUri, { method: 'POST', body: answer });
+    };
+    const login = world.runtime().authenticator(profile).login({ kind: 'browser', openBrowser });
+    await expect(login).rejects.toMatchObject({
+      code: 'CONSENT_MISSING',
+      details: { missing_permissions: ['User.Read', 'Chat.Read', 'ChatMessage.Send', 'User.ReadBasic.All'], approved_by: 'usually_administrator' },
+    });
+  });
+
   it('signs in through the browser, for the known account', async () => {
     const { profile } = await world.profile('contoso');
     let address = new URL('https://none.example');
     const openBrowser = async (url: string): Promise<void> => {
       address = new URL(url);
-      const query = address.searchParams;
-      world.signIn.nonces.set('code-1', query.get('nonce') ?? '');
-      const form = new URLSearchParams({ code: 'code-1', state: query.get('state') ?? '', client_info: '' });
-      await fetch(query.get('redirect_uri') ?? '', { method: 'POST', body: form });
+      const { redirectUri, answer } = world.signIn.approve(url);
+      await fetch(redirectUri, { method: 'POST', body: answer });
     };
     const authenticator = world.runtime().authenticator({ ...profile, account: ME.contoso.username });
     expect(await authenticator.login({ kind: 'browser', openBrowser })).toMatchObject({ username: ME.contoso.username });

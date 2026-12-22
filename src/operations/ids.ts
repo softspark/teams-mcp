@@ -4,6 +4,7 @@
 
 import type { Profile } from '../config/schema.js';
 import { CHAT_ID } from '../config/schema.js';
+import { PICTURE_ID } from '../content/pictures.js';
 import { InvalidInputError, TeamsMcpError } from '../errors/index.js';
 
 /**
@@ -17,6 +18,8 @@ const CONVERSATION = CHAT_ID.source.slice(1, -1);
 const PATTERNS = {
   chat: CHAT_ID,
   message: /^[0-9]{1,20}$/,
+  /** Unique only together with its message. */
+  picture: PICTURE_ID,
   person: new RegExp(`^${GUID}$`),
   team: new RegExp(`^${GUID}$`),
   channel: new RegExp(`^${GUID}/${CONVERSATION}$`),
@@ -53,14 +56,22 @@ export function splitChannel(id: string): { teamId: string; channelId: string } 
 }
 
 export function isAllowedChat(profile: Profile, chatId: string): boolean {
+  if (isBlockedChat(profile, chatId)) return false;
   return profile.allowed_chats === undefined || profile.allowed_chats.includes(chatId);
+}
+
+/** Left out by the user. Compared without regard to case: rather one chat too many closed than one open. */
+function isBlockedChat(profile: Profile, chatId: string): boolean {
+  return profile.blocked_chats?.some((blocked) => blocked.toLowerCase() === chatId.toLowerCase()) ?? false;
 }
 
 export function requireAllowedChat(profile: Profile, chatId: string): void {
   if (isAllowedChat(profile, chatId)) return;
   throw new TeamsMcpError(
     'CHAT_NOT_ALLOWED',
-    `Profile "${profile.name}" is limited to chosen chats, and this is not one of them.`,
+    isBlockedChat(profile, chatId)
+      ? `The user has left this chat out of profile "${profile.name}". It is neither read nor written.`
+      : `Profile "${profile.name}" is limited to chosen chats, and this is not one of them.`,
     { profile: profile.name },
   );
 }

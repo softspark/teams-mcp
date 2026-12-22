@@ -132,7 +132,7 @@ function refusal(status: number): TeamsMcpError {
     return new TeamsMcpError('RELAY_REJECTED', 'The relay does not know this mailbox or its key. Compare its list with "teams-mcp relay show".', { status });
   }
   if (status === 429 || status >= 500) {
-    return new TeamsMcpError('RELAY_UNAVAILABLE', 'The relay is busy or has a problem. Try again in a minute.', { status });
+    return new TeamsMcpError('RELAY_UNAVAILABLE', 'The relay is busy or has a problem. Try again in a minute.', { status, retry_after_seconds: 60 });
   }
   return new TeamsMcpError('RELAY_REJECTED', 'The relay refused the request. Check the address and the TLS proxy in front of it.', { status });
 }

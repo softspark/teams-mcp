@@ -2,8 +2,6 @@
 // Copyright 2024-2026 Lukasz Krzemien (biuro@softspark.eu)
 // Source: https://github.com/softspark/teams-mcp
 
-import type { INetworkModule } from '@azure/msal-node';
-
 import { Authenticator } from '../auth/authenticator.js';
 import type { Paths } from '../config/paths.js';
 import { resolvePaths } from '../config/paths.js';
@@ -28,7 +26,7 @@ export interface RuntimeOptions {
   readonly paths?: Paths;
   readonly clock?: Clock;
   readonly graphOrigin?: string;
-  readonly signInNetwork?: INetworkModule;
+  readonly signInFetch?: typeof fetch;
   readonly relayFetch?: typeof fetch;
 }
 
@@ -44,12 +42,15 @@ export class Runtime {
   readonly paths: Paths;
   readonly config: ConfigStore;
   readonly clock: Clock;
+  /** Shared by all profiles, so that a key used in one cannot send in another. */
+  readonly ledger: SendLedger;
   private readonly connections = new Map<string, Connection>();
 
   constructor(private readonly options: RuntimeOptions = {}) {
     this.paths = options.paths ?? resolvePaths();
     this.config = new ConfigStore(this.paths.config);
     this.clock = options.clock ?? systemClock;
+    this.ledger = new SendLedger(this.paths.sent);
   }
 
   async open(profileName: string | undefined): Promise<Session> {
@@ -59,7 +60,7 @@ export class Runtime {
       profile,
       identity: await authenticator.identity(),
       api,
-      ledger: new SendLedger(this.paths.sent),
+      ledger: this.ledger,
       polls: new PollGuard(this.paths.polls),
       clock: this.clock,
       live,
@@ -83,14 +84,20 @@ export class Runtime {
     };
   }
 
-  /** A changed profile gets a new connection, so nothing of the old organization stays in use. */
+  /**
+   * A profile that changed gets a new connection, so nothing of the old
+   * organization stays in use. The settings below only choose what is shown:
+   * they must not make the limiter forget that Microsoft asked for a pause.
+   */
   private connect(profile: Profile): Connection {
-    const settings = JSON.stringify(profile);
+    const { allowed_chats: _allowed, blocked_chats: _blocked, watch_days: _days, language: _language, ...connected } = profile;
+    const settings = JSON.stringify(connected);
     const existing = this.connections.get(profile.name);
     if (existing?.settings === settings) return existing;
     const authenticator = new Authenticator(profile, {
       tokenDirectory: this.paths.tokens,
-      ...(this.options.signInNetwork ? { network: this.options.signInNetwork } : {}),
+      now: () => this.clock.now(),
+      ...(this.options.signInFetch ? { fetch: this.options.signInFetch } : {}),
     });
     const client = new GraphClient({
       tokens: authenticator,

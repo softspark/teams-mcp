@@ -156,6 +156,7 @@ export class LiveWorld {
       print,
       printError: print,
       openBrowser: () => Promise.resolve(false),
+      openPrompt: () => ({ read: () => Promise.resolve(null), close: () => undefined }),
       serve: () => Promise.resolve(),
       keepWatching: () => false,
     });

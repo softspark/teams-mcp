@@ -6,6 +6,7 @@ import type { z } from 'zod';
 
 import type { TokenSource } from '../auth/authenticator.js';
 import { GraphError } from '../errors/index.js';
+import { readBounded } from './body.js';
 import { graphFailure, isRetryable, networkFailure, retryDelay } from './failures.js';
 import type { Clock, Limit, RateLimiter } from './rate-limiter.js';
 import { MAX_WAIT_MS } from './rate-limiter.js';
@@ -55,7 +56,7 @@ interface Call {
   readonly url: string;
   readonly writes: boolean;
   readonly body?: string;
-  readonly request: GraphRequest<unknown>;
+  readonly request: Omit<GraphRequest<unknown>, 'schema'>;
 }
 
 export class GraphClient {
@@ -68,22 +69,28 @@ export class GraphClient {
   }
 
   async get<T>(request: GraphRequest<T>): Promise<GraphResponse<T>> {
-    return this.run({ method: 'GET', url: this.buildUrl(request), writes: false, request }, request.schema);
+    return this.run({ method: 'GET', url: this.buildUrl(request), writes: false, request }, readJson(request.schema, false));
+  }
+
+  /** The bytes of a file. More than `maxBytes` are refused without reading them to the end. */
+  async getBytes(request: Omit<GraphRequest<unknown>, 'schema'>, maxBytes: number): Promise<Buffer> {
+    const call: Call = { method: 'GET', url: this.buildUrl(request), writes: false, request };
+    return (await this.run(call, (response) => readBounded(response, maxBytes))).data;
   }
 
   async post<T>(request: GraphPost<T>): Promise<GraphResponse<T>> {
     const body = JSON.stringify(request.body);
-    return this.run({ method: 'POST', url: this.buildUrl(request), writes: request.writes, body, request }, request.schema);
+    return this.run({ method: 'POST', url: this.buildUrl(request), writes: request.writes, body, request }, readJson(request.schema, request.writes));
   }
 
   /** For changes that end the same when they happen twice, so they are repeated like a read. */
   async patch<T>(request: GraphPatch<T>): Promise<GraphResponse<T>> {
     const body = JSON.stringify(request.body);
-    return this.run({ method: 'PATCH', url: this.buildUrl(request), writes: false, body, request }, request.schema);
+    return this.run({ method: 'PATCH', url: this.buildUrl(request), writes: false, body, request }, readJson(request.schema, false));
   }
 
   async delete<T>(request: GraphRequest<T>): Promise<GraphResponse<T>> {
-    return this.run({ method: 'DELETE', url: this.buildUrl(request), writes: false, request }, request.schema);
+    return this.run({ method: 'DELETE', url: this.buildUrl(request), writes: false, request }, readJson(request.schema, false));
   }
 
   /**
@@ -98,7 +105,7 @@ export class GraphClient {
     return nextLink.slice(this.origin.length + API_ROOT.length);
   }
 
-  private buildUrl(request: GraphRequest<unknown>): string {
+  private buildUrl(request: Omit<GraphRequest<unknown>, 'schema'>): string {
     const url = `${this.origin}${API_ROOT}${request.path}`;
     const query = Object.entries(request.query ?? {})
       .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
@@ -106,19 +113,19 @@ export class GraphClient {
     return query ? `${url}?${query}` : url;
   }
 
-  private async run<T>(call: Call, schema: z.ZodType<T>): Promise<GraphResponse<T>> {
+  private async run<T>(call: Call, read: (response: Response) => Promise<T>): Promise<GraphResponse<T>> {
     let refreshed = call.request.freshToken ?? false;
     for (let attempt = 1; ; attempt += 1) {
       const response = await this.send(call, refreshed);
       if (response instanceof GraphError) {
         await this.waitOrThrow(call, response, attempt, null);
       } else if (response.ok) {
-        return { data: await parseBody(response, schema, call.writes), serverTime: this.serverTime(response) };
+        return { data: await read(response), serverTime: this.serverTime(response) };
       } else if (response.status === 401 && !refreshed) {
         await response.body?.cancel();
         refreshed = true;
       } else {
-        const failure = await graphFailure(response, call.writes);
+        const failure = await graphFailure(response, call.writes, call.request.scopes);
         await this.waitOrThrow(call, failure, attempt, response.headers.get('retry-after'));
       }
     }
@@ -166,12 +173,27 @@ export class GraphClient {
   }
 }
 
+function readJson<T>(schema: z.ZodType<T>, writes: boolean): (response: Response) => Promise<T> {
+  return (response) => parseBody(response, schema, writes);
+}
+
 async function parseBody<T>(response: Response, schema: z.ZodType<T>, writes: boolean): Promise<T> {
-  const parsed = schema.safeParse(await response.json().catch(() => undefined));
+  const text = await response.text().catch(() => {
+    throw new GraphError('NO_CONNECTION', 'The connection to Microsoft Graph broke during the answer.', { status: 0, outcomeUnknown: writes });
+  });
+  const parsed = schema.safeParse(toJson(text));
   if (parsed.success) return parsed.data;
   throw new GraphError('GRAPH_REJECTED', 'Microsoft Graph answered in an unexpected form.', {
     status: response.status,
     // The request was accepted, so a write may well have happened.
     outcomeUnknown: writes,
   });
+}
+
+function toJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }

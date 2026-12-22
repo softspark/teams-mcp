@@ -2,13 +2,16 @@
 // Copyright 2024-2026 Lukasz Krzemien (biuro@softspark.eu)
 // Source: https://github.com/softspark/teams-mcp
 
-import type { AccountInfo, AuthenticationResult, INetworkModule } from '@azure/msal-node';
+import type { AccountInfo, AuthenticationResult } from '@azure/msal-node';
 import { LogLevel, PublicClientApplication } from '@azure/msal-node';
 
 import type { Profile } from '../config/schema.js';
 import { TeamsMcpError } from '../errors/index.js';
 import { toAuthError } from './auth-errors.js';
-import { scopesOf } from './scopes.js';
+import type { PastedLogin } from './pasted-login.js';
+import { signInByAddress } from './pasted-login.js';
+import { consentDetails, scopesOf } from './scopes.js';
+import { SignInNetwork } from './sign-in-network.js';
 import { FileTokenCache, tokenCachePath } from './token-cache.js';
 
 /** Who a profile is signed in as. */
@@ -31,12 +34,14 @@ export interface TokenSource {
 
 export type LoginMethod =
   | { readonly kind: 'browser'; readonly openBrowser: (url: string) => Promise<void> }
-  | { readonly kind: 'device_code'; readonly show: (message: string) => void };
+  | { readonly kind: 'device_code'; readonly show: (message: string) => void }
+  | PastedLogin;
 
 export interface AuthenticatorOptions {
   readonly tokenDirectory: string;
-  /** Tests replace the network of the sign-in library. */
-  readonly network?: INetworkModule;
+  readonly now: () => number;
+  /** Tests replace Microsoft's sign-in service. */
+  readonly fetch?: typeof fetch;
 }
 
 /** Sign-in of one profile: its own MSAL client, its own cache file, its own organization. */
@@ -46,7 +51,7 @@ export class Authenticator implements TokenSource {
 
   constructor(
     private readonly profile: Profile,
-    options: AuthenticatorOptions,
+    private readonly options: AuthenticatorOptions,
   ) {
     this.cache = new FileTokenCache(tokenCachePath(options.tokenDirectory, profile.name));
     this.client = new PublicClientApplication({
@@ -56,7 +61,7 @@ export class Authenticator implements TokenSource {
       },
       cache: { cachePlugin: this.cache },
       system: {
-        ...(options.network ? { networkClient: options.network } : {}),
+        networkClient: new SignInNetwork(options.now, options.fetch),
         // The library's own log lines could name accounts; nothing is logged.
         loggerOptions: { logLevel: LogLevel.Error, piiLoggingEnabled: false, loggerCallback: () => undefined },
       },
@@ -64,25 +69,26 @@ export class Authenticator implements TokenSource {
   }
 
   async login(method: LoginMethod): Promise<Identity> {
-    const scopes = scopesOf(this.profile);
     try {
-      const result =
-        method.kind === 'browser'
-          ? await this.client.acquireTokenInteractive({
-              scopes,
-              openBrowser: method.openBrowser,
-              ...(this.profile.account ? { loginHint: this.profile.account } : { prompt: 'select_account' }),
-              successTemplate: 'Signed in. You can close this window and return to the terminal.',
-              errorTemplate: 'The sign-in did not work. Return to the terminal for the reason.',
-            })
-          : await this.client.acquireTokenByDeviceCode({
-              scopes,
-              deviceCodeCallback: (response) => method.show(response.message),
-            });
-      return await this.acceptAccount(result);
+      return await this.acceptAccount(await this.acquire(method));
     } catch (error) {
-      throw toAuthError(error);
+      throw toAuthError(error, scopesOf(this.profile));
     }
+  }
+
+  private async acquire(method: LoginMethod): Promise<AuthenticationResult | null> {
+    const scopes = scopesOf(this.profile);
+    if (method.kind === 'device_code') {
+      return this.client.acquireTokenByDeviceCode({ scopes, deviceCodeCallback: (response) => method.show(response.message) });
+    }
+    const request = { scopes, ...(this.profile.account ? { loginHint: this.profile.account } : { prompt: 'select_account' }) };
+    if (method.kind === 'pasted') return signInByAddress(this.client, request, method, this.options.now);
+    return this.client.acquireTokenInteractive({
+      ...request,
+      openBrowser: method.openBrowser,
+      successTemplate: 'Signed in. You can close this window and return to the terminal.',
+      errorTemplate: 'The sign-in did not work. Return to the terminal for the reason.',
+    });
   }
 
   async logout(): Promise<void> {
@@ -103,13 +109,11 @@ export class Authenticator implements TokenSource {
         forceRefresh: options.forceRefresh ?? false,
       });
     } catch (error) {
-      throw toAuthError(error);
+      throw toAuthError(error, scopes);
     }
     const missing = missingScopes(scopes, result.scopes);
     if (missing.length > 0) {
-      throw new TeamsMcpError('CONSENT_MISSING', `Not approved yet: ${missing.join(', ')}. Run "teams-mcp doctor".`, {
-        scopes: missing,
-      });
+      throw new TeamsMcpError('CONSENT_MISSING', `Not approved yet: ${missing.join(', ')}. Run "teams-mcp doctor".`, consentDetails(missing));
     }
     return { token: result.accessToken, identity: toIdentity(account) };
   }

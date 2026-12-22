@@ -4,6 +4,7 @@
 
 /** Teams message HTML to markdown, and markdown-free text to Teams HTML. */
 
+import { hostedPictureId } from './pictures.js';
 import { defuseImages, stripHidden } from './sanitize.js';
 
 const ENTITIES: Readonly<Record<string, string>> = {
@@ -17,12 +18,13 @@ const WRAPPERS: Readonly<Record<string, string>> = {
 const BLOCKS = new Set(['p', 'div', 'table', 'tr', 'ul', 'ol', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
 
 function decodeEntities(text: string): string {
-  return text.replace(/&(#x[0-9a-f]{1,6}|#[0-9]{1,7}|[a-z]{2,8});/gi, (whole, name: string) => {
+  const decoded = text.replace(/&(#x[0-9a-f]{1,6}|#[0-9]{1,7}|[a-z]{2,8});/gi, (whole, name: string) => {
     if (!name.startsWith('#')) return ENTITIES[name.toLowerCase()] ?? whole;
     const isHex = name[1]?.toLowerCase() === 'x';
     const code = Number.parseInt(name.slice(isHex ? 2 : 1), isHex ? 16 : 10);
     return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
   });
+  return decoded.replaceAll(PLACEHOLDER, '');
 }
 
 export function escapeHtml(text: string): string {
@@ -35,7 +37,26 @@ interface Tag {
   readonly source: string;
 }
 
+const IMAGE = '[image]';
+/** Holds the place of a picture until the text is finished. Messages cannot contain it, see `decodeEntities`. */
+const PLACEHOLDER = '\uFFFC';
+
+/** One `[image]` of the text. */
+export interface Picture {
+  /** Null for a picture from another server, for example an animation: it is never fetched. */
+  readonly id: string | null;
+  readonly name: string;
+  /** Where its `[image]` ends in the text, so that a shortened text can tell which ones it still shows. */
+  readonly end: number;
+}
+
+export interface Rendered {
+  readonly text: string;
+  readonly pictures: readonly Picture[];
+}
+
 class MarkdownWriter {
+  readonly pictures: Omit<Picture, 'end'>[] = [];
   private output = '';
   private dropping: string | null = null;
   private readonly links: string[] = [];
@@ -80,11 +101,16 @@ class MarkdownWriter {
       case 'pre':
       case 'codeblock': return '\n```\n';
       case 'at': return tag.closing ? '' : '@';
-      case 'img': return '[image]';
+      case 'img': return this.picture(tag);
       case 'emoji': return tag.closing ? '' : attribute(tag.source, 'alt');
       case 'a': return this.link(tag);
       default: return '';
     }
+  }
+
+  private picture(tag: Tag): string {
+    this.pictures.push({ id: hostedPictureId(attribute(tag.source, 'src')), name: attribute(tag.source, 'alt') });
+    return PLACEHOLDER;
   }
 
   private link(tag: Tag): string {
@@ -97,7 +123,21 @@ class MarkdownWriter {
   }
 }
 
-export function htmlToMarkdown(html: string): string {
+/** The text of a message, and its pictures in the order of their `[image]` places. */
+export function htmlToMarkdown(html: string): Rendered {
+  const writer = convert(html);
+  // A "!" before a picture would turn its place into an image of markdown, too.
+  const marked = defuseImages(stripHidden(writer.finish())).replaceAll(`!${PLACEHOLDER}`, `!\\${PLACEHOLDER}`);
+  const between = marked.split(PLACEHOLDER);
+  let end = 0;
+  const pictures = writer.pictures.map((picture, index) => {
+    end += (between[index] ?? '').length + IMAGE.length;
+    return { ...picture, end };
+  });
+  return { text: marked.replaceAll(PLACEHOLDER, IMAGE), pictures };
+}
+
+function convert(html: string): MarkdownWriter {
   const writer = new MarkdownWriter();
   let position = 0;
   while (position < html.length) {
@@ -111,7 +151,7 @@ export function htmlToMarkdown(html: string): string {
     position = close + 1;
   }
   writer.text(html.slice(position));
-  return defuseImages(stripHidden(writer.finish()));
+  return writer;
 }
 
 /** Text for comparing two messages: no markup, one space between words. */

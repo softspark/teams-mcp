@@ -69,6 +69,9 @@ teams-mcp doctor
 
 A *profile* is one organization. Add one for each you work in.
 
+No browser on that machine? `teams-mcp login --profile contoso --paste` lets you
+[sign in with a browser elsewhere](kb/howto/setup.md#sign-in-without-a-browser-on-the-machine).
+
 ## Connect a Client
 
 Claude Code:
@@ -102,14 +105,15 @@ tools well; add it to its instructions.
 |---|---|
 | `list_profiles` | Organizations, who is signed in, what works |
 | `list_chats` | Chats with members, last message and unread state |
-| `read_chat` | Messages of a chat as markdown, page by page |
+| `read_chat` | Messages of a chat as markdown, page by page, with reactions and links into Teams |
+| `read_picture` | One picture pasted into a message |
 | `get_changes` | New, edited and deleted messages in all chats since a mark |
 | `search_messages` | Searches your chats |
 | `find_person` | Finds a colleague by name or address |
 | `send_message` | Sends to a chat, with mentions or as a quoted reply |
-| `list_channels`, `read_channel`, `send_channel_message` | Teams channels; off until you enable them |
+| `list_channels`, `read_channel`, `read_channel_picture`, `send_channel_message` | Teams channels; off until you enable them |
 
-Not included: files, calls, meetings, deleting messages, creating chats.
+Not included: the content of files (you get name and link), calls, meetings, deleting messages, creating chats.
 
 Parameters, answers and error codes: [Tools](kb/reference/api.md).
 
@@ -121,7 +125,7 @@ Parameters, answers and error codes: [Tools](kb/reference/api.md).
 - **Text from others is marked as untrusted data** and freed of hidden characters. This lowers the risk that
   a message gives orders to your assistant; it cannot remove it. Let your client ask before it sends.
 - **You set the limits.** Read only: `teams-mcp profile disable contoso send`. Chosen chats only:
-  `teams-mcp profile allow-chat contoso <chat id>`.
+  `teams-mcp profile allow-chat contoso <chat id>`. All but some: `teams-mcp profile block-chat contoso <chat id>`.
 - **Sign-in data is a file only you can read**, but it is not encrypted. See [SECURITY.md](SECURITY.md).
 
 ## Good to Know

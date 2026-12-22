@@ -40,6 +40,7 @@ refused.
 | `language` | Language to write in, such as `en` or `pl`. Shown to the client | `en` |
 | `features` | `send`, `people`, `channels`, `channel_send` | on, on, off, off |
 | `allowed_chats` | When present, only these chats can be listed, read, searched, watched and written to. Channels are not covered | all chats |
+| `blocked_chats` | These chats are never listed, read, searched, watched or written to. Wins over `allowed_chats`. Channels are not covered | none |
 | `watch_days` | `get_changes` leaves out chats without a message in this many days (1 to 365). Has no effect with `allowed_chats` | 30 |
 | `relay` | `url` and `mailbox` of the [relay](relay.md). Written by `relay set` | none: no live messages |
 
@@ -48,7 +49,9 @@ refused.
 | Command | Does |
 |---|---|
 | `teams-mcp`, `teams-mcp serve` | Start the MCP server on stdin and stdout |
-| `teams-mcp login [-p <profile>] [--device-code]` | Sign in |
+| `teams-mcp login [-p <profile>]` | Sign in with the browser of this machine |
+| `teams-mcp login [-p <profile>] --paste [--json]` | Sign in with a browser on any machine and paste the address it ends on. `--json`: [for a program](api.md#signing-in-from-a-program) |
+| `teams-mcp login [-p <profile>] --device-code` | Sign in with a code on another device; many organizations block this |
 | `teams-mcp logout [-p <profile>]` | Delete the sign-in on this machine |
 | `teams-mcp doctor [-p <profile>]` | Check sign-in and permissions; exit code 1 when something is missing |
 | `teams-mcp consent-url [-p <profile>]` | Print the approval page for an administrator |
@@ -58,7 +61,9 @@ refused.
 | `teams-mcp profile set-default <name>` | Set the default |
 | `teams-mcp profile enable\|disable <name> <feature>` | Switch a feature |
 | `teams-mcp profile allow-chat <name> <chat-id>` | Limit the profile to chosen chats and add one |
-| `teams-mcp profile allow-all-chats <name>` | Lift that limit |
+| `teams-mcp profile allow-all-chats <name>` | Lift that limit. Left-out chats stay out |
+| `teams-mcp profile block-chat <name> <chat-id...>` | Leave chats out |
+| `teams-mcp profile unblock-chat <name> <chat-id...>` | Take chats off that list |
 | `teams-mcp relay set [-p <profile>] --url <https address>` | Use a relay; prints the entry for its list |
 | `teams-mcp relay show [-p <profile>]` | Print the entry again |
 | `teams-mcp relay remove [-p <profile>]` | End live messages, delete key and certificate |

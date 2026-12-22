@@ -35,6 +35,7 @@ export interface FakeChat {
   members: FakeMember[];
   messages: FakeMessage[];
   readUntil?: string;
+  webUrl?: string;
 }
 
 /** What one organization holds. */
@@ -70,6 +71,8 @@ export class FakeGraph {
   readonly requests: FakeRequest[] = [];
   readonly organizations = new Map<string, FakeOrganization>();
   readonly subscriptions: FakeSubscriptions;
+  /** Bytes of hosted content by its path, with the type Microsoft claims, and the size when it is announced. */
+  readonly pictures = new Map<string, { bytes: Buffer; type: string; announced?: number }>();
   interfere: (request: FakeRequest) => Interference = () => undefined;
   private readonly server: Server;
 
@@ -111,6 +114,15 @@ export class FakeGraph {
     const interference = this.interfere(request);
     if (interference === 'drop') return void incoming.socket.destroy();
     if (typeof interference === 'object') return this.answer(response, interference.status, interference.body ?? {}, interference.headers);
+    const picture = request.method === 'GET' ? this.pictures.get(request.path) : undefined;
+    if (picture) {
+      requireScope(request, request.path.startsWith('/teams') ? 'ChannelMessage.Read.All' : 'Chat.Read');
+      const { announced, bytes, type } = picture;
+      response.writeHead(200, { 'content-type': type, ...(announced === undefined ? {} : { 'content-length': announced }) });
+      if (announced === undefined) return void response.end(bytes);
+      // Fewer bytes than announced: the connection breaks in the middle.
+      return void response.write(bytes, () => incoming.socket.end());
+    }
     try {
       const body = request.path.startsWith('/subscriptions') ? await this.subscriptions.handle(request) : this.route(request);
       if (interference === 'drop_after') return void incoming.socket.destroy();
@@ -167,6 +179,7 @@ export class FakeGraph {
     if (request.method === 'POST') return this.add(request, chat.messages, request.body as Partial<FakeMessage>);
     const one = /^\/messages\/(\d+)$/.exec(rest);
     if (one) return find(chat.messages, one[1]);
+    if (rest !== '/messages') throw new Refusal(404, 'NotFound');
     return this.listMessages(request, chat);
   }
 
@@ -229,8 +242,8 @@ export class FakeGraph {
 }
 
 function describeChat(chat: FakeChat): object {
-  const { id, topic, chatType, members, readUntil } = chat;
-  return { id, topic, chatType, members, viewpoint: { lastMessageReadDateTime: readUntil ?? null } };
+  const { id, topic, chatType, members, readUntil, webUrl } = chat;
+  return { id, topic, chatType, members, webUrl, viewpoint: { lastMessageReadDateTime: readUntil ?? null } };
 }
 
 function preview(chat: FakeChat): { id: string; createdDateTime: string; from: unknown; body: unknown; isDeleted: boolean } | null {

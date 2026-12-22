@@ -9,6 +9,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 import { z } from 'zod';
 
 import { InvalidInputError } from './errors/index.js';
+import { deliveryAfterFailure } from './operations/deliver.js';
 import { Runtime } from './operations/runtime.js';
 import type { Tool } from './tools/definitions.js';
 import { TOOLS } from './tools/definitions.js';
@@ -25,12 +26,14 @@ export function createServer(runtime: Runtime): Server {
   const server = new Server({ name: 'teams-mcp', version: VERSION }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS });
   server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: TOOLS.map(describeTool) }));
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    const tool = TOOLS.find((candidate) => candidate.name === request.params.name);
+    if (!tool) return failure(new InvalidInputError('There is no tool with this name.'));
+    const args = request.params.arguments ?? {};
     try {
-      const tool = TOOLS.find((candidate) => candidate.name === request.params.name);
-      if (!tool) throw new InvalidInputError('There is no tool with this name.');
-      return success(await tool.run(runtime, request.params.arguments ?? {}));
+      return success(await tool.run(runtime, args));
     } catch (error) {
-      return failure(error);
+      if (tool.readOnly) return failure(error);
+      return failure(error, await deliveryAfterFailure(runtime.ledger, args['idempotency_key'], error));
     }
   });
   return server;

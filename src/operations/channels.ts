@@ -9,7 +9,8 @@ import type { MentionTarget } from '../content/compose.js';
 import { composeMessage, mentionReferences, requireSendableText } from '../content/compose.js';
 import { cleanLabel } from '../content/sanitize.js';
 import { TeamsMcpError } from '../errors/index.js';
-import { deliverOnce } from './deliver.js';
+import type { DeliveryView } from './deliver.js';
+import { deliverOnce, findDelivered, viewDelivery } from './deliver.js';
 import { fromHandle, splitChannel, toHandle } from './ids.js';
 import type { Session } from './session.js';
 import { decodeToken, encodeToken } from './tokens.js';
@@ -67,8 +68,8 @@ export async function readChannel(
   return {
     channel_id: input.channel_id,
     messages: page.items.map((message) => ({
-      ...viewMessage(session, message),
-      replies: (message.replies ?? []).map((reply) => viewMessage(session, reply)),
+      ...viewMessage(session, message, null),
+      replies: (message.replies ?? []).map((reply) => viewMessage(session, reply, null)),
       ...(message['replies@odata.nextLink'] ? { more_replies: true } : {}),
     })),
     next_cursor: page.next === null ? null : encodeToken(session, 'cursor', { channel: id, next: page.next }),
@@ -81,39 +82,31 @@ export interface ChannelSendInput {
   readonly reply_to?: string | undefined;
   readonly idempotency_key: string;
   readonly dry_run: boolean;
+  readonly check_only: boolean;
 }
 
-export interface ChannelSendResult {
-  readonly status: 'dry_run' | 'sent' | 'already_sent';
+export interface ChannelSendResult extends DeliveryView {
   readonly channel_id: string;
-  readonly message_id?: string;
-  readonly sent_at?: string;
-  readonly mentions: readonly string[];
+  /** Missing with `check_only`, which does not look the people up. */
+  readonly mentions?: readonly string[];
 }
 
 export async function sendChannelMessage(session: Session, input: ChannelSendInput): Promise<ChannelSendResult> {
   const { profile, api } = session;
-  requireFeature(profile, 'channel_send');
   const id = fromHandle(profile, 'channel', input.channel_id);
   const replyTo = input.reply_to === undefined ? undefined : fromHandle(profile, 'message', input.reply_to);
+  // No lookup after a crash: sending to a channel does not include the right to read it.
+  const attempt = { key: input.idempotency_key, target: id, identity: [input.text, replyTo ?? ''] };
+  // The record comes first: a person who left must not hide that the message was sent.
+  if (input.check_only) return { channel_id: input.channel_id, ...viewDelivery(profile, await findDelivered(session, attempt)) };
+  requireFeature(profile, 'channel_send');
   requireSendableText(input.text);
   const targets = await resolvePeople(session, mentionReferences(input.text));
   const message = composeMessage(input.text, targets);
   const answer = { channel_id: input.channel_id, mentions: [...targets.values()].map((target) => target.name) };
   if (input.dry_run) return { status: 'dry_run', ...answer };
-  // No lookup after a crash: sending to a channel does not include the right to read it.
-  const result = await deliverOnce(session, {
-    key: input.idempotency_key,
-    target: id,
-    identity: [input.text, replyTo ?? ''],
-    send: () => api.sendToChannel(splitChannel(id), message, replyTo),
-  });
-  return {
-    status: result.status,
-    message_id: toHandle(profile, 'message', result.messageId),
-    sent_at: result.sentAt,
-    ...answer,
-  };
+  const result = await deliverOnce(session, { ...attempt, send: () => api.sendToChannel(splitChannel(id), message, replyTo) });
+  return { ...viewDelivery(profile, result), ...answer };
 }
 
 /** Members of a channel need an administrator's consent to read, so the directory answers instead. */

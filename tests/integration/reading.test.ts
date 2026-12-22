@@ -23,8 +23,8 @@ describe('reading and searching', () => {
   it('offers every tool with a strict schema', async () => {
     const { tools } = await (await world.connect()).listTools();
     expect(tools.map((tool) => tool.name)).toEqual([
-      'list_profiles', 'list_chats', 'read_chat', 'get_changes', 'search_messages', 'find_person', 'send_message',
-      'list_channels', 'read_channel', 'send_channel_message',
+      'list_profiles', 'list_chats', 'read_chat', 'read_picture', 'get_changes', 'search_messages', 'find_person', 'send_message',
+      'list_channels', 'read_channel', 'read_channel_picture', 'send_channel_message',
     ]);
     for (const tool of tools) expect(tool.inputSchema).toMatchObject({ type: 'object', additionalProperties: false });
     expect(tools.filter((tool) => !tool.annotations?.readOnlyHint).map((tool) => tool.name)).toEqual(['send_message', 'send_channel_message']);
@@ -119,6 +119,7 @@ describe('reading and searching', () => {
       {
         chat_id: 'contoso/chat/19:a@thread.v2', message_id: 'contoso/message/1', sent_at: '2026-03-01T10:00:00Z',
         from: { name: 'Anna', email: ANNA.mail }, excerpt: 'found 1',
+        web_url: 'https://teams.microsoft.com/l/message/19%3Aa%40thread.v2/1?context=%7B%22contextType%22%3A%22chat%22%7D',
       },
     ]);
     const cursor = first.own['next_cursor'];
