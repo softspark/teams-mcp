@@ -16,7 +16,12 @@ read them.
 - First public version: chats, search, changes since a mark, sending with mentions and quoted replies
 - Several organizations side by side, strictly apart
 - Messages are never sent twice, also after a crash
+- Reactions, pasted pictures and links to each message
+- Live messages, with a relay of your own
 - `teams-mcp doctor` says what is missing and who can approve it
+
+Tested against a fake organization so far. The
+[check with a real account](kb/howto/live-check-list.md) is still open; please report what does not work.
 
 All changes: [CHANGELOG.md](CHANGELOG.md)
 
