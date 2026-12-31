@@ -32,5 +32,5 @@ commander, tsup, Vitest, ESLint.
 - `src/relay/` runs in the internet: check before storing, cheap checks first, and log reasons, never a part
   of a request. It must never need a key that decrypts.
 - No real account, tenant id, name or address anywhere, tests included.
-- Files up to 500 lines, functions up to 50. Every source file starts with the SPDX header.
+- Files up to 1000 lines, functions up to 100. Every source file starts with the SPDX header.
 - Behavior, tests, README, CHANGELOG and `kb/` change together.

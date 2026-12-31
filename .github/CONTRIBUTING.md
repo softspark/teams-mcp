@@ -50,7 +50,7 @@ needs Docker.
 
 ## Coding Standards
 
-- **TypeScript strict mode**, no `any`. Files up to 500 lines, functions up to 50.
+- **TypeScript strict mode**, no `any`. Files up to 1000 lines, functions up to 100.
 - **Layers** depend only downwards; see [Architecture](../kb/reference/architecture.md).
 - **Every fact about Microsoft Graph** (permission, limit, behavior) is in
   [the fact list](../kb/reference/microsoft-graph-facts.md) with the page it was read on. If no page says

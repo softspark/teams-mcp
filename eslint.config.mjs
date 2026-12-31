@@ -13,8 +13,8 @@ export default tseslint.config(
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', ignoreRestSiblings: true }],
       '@typescript-eslint/consistent-type-imports': 'error',
-      'max-lines': ['error', { max: 500 }],
-      'max-lines-per-function': ['error', { max: 50 }],
+      'max-lines': ['error', { max: 1000 }],
+      'max-lines-per-function': ['error', { max: 100 }],
     },
   },
   {

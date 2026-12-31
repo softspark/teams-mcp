@@ -5,7 +5,7 @@ service: teams-mcp
 tags: [sop, pre-commit, quality, lint, typecheck, test, build, security]
 version: "1.0.0"
 created: "2026-12-21"
-last_updated: "2026-12-21"
+last_updated: "2026-12-31"
 description: "What to run and check before every commit to teams-mcp."
 ---
 
@@ -25,7 +25,7 @@ All four must end with exit code 0. Never commit on red, and never use `--no-ver
 | Command | Checks |
 |---|---|
 | `npm run typecheck` | `tsc --noEmit`, strict |
-| `npm run lint` | ESLint without warnings; files up to 500 lines, functions up to 50 |
+| `npm run lint` | ESLint without warnings; files up to 1000 lines, functions up to 100 |
 | `npm run test:coverage` | All tests, at least 80 % coverage |
 | `npm run build` | Bundles, and the licence of every package a user receives |
 
