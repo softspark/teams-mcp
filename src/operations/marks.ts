@@ -4,6 +4,7 @@
 
 import { z } from 'zod';
 
+import { CHAT_ID } from '../config/schema.js';
 import { PositionSchema } from './pages.js';
 import type { Session } from './session.js';
 import { decodeToken, encodeToken } from './tokens.js';
@@ -13,7 +14,7 @@ const Time = z.iso.datetime({ offset: true });
 const RoundSchema = z.strictObject({
   until: Time,
   /** Chats read partly. */
-  pending: z.array(z.strictObject({ chat: z.string(), position: PositionSchema })),
+  pending: z.array(z.strictObject({ chat: z.string().regex(CHAT_ID), position: PositionSchema })),
   /** Chats are read in the order of their ids; this one was the last. */
   after: z.string(),
 });

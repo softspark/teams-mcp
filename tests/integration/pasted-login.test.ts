@@ -163,6 +163,7 @@ describe('sign-in by a pasted address', () => {
     const { events, text } = await run([declined], '--paste', '--json');
     expect(events.at(-1)).toMatchObject({ event: 'failed', code: 'CONSENT_MISSING' });
     expect(text).not.toContain('secret.person');
+    expect(events.at(-1)).not.toHaveProperty('aadsts');
   });
 
   it.each<[string, Paste]>([
@@ -209,7 +210,7 @@ describe('sign-in by a pasted address', () => {
     const unknown = await run([signIn], '--paste', '--json', '--profile', 'nobody');
     expect(unknown).toMatchObject({ code: 1, events: [{ event: 'failed', code: 'PROFILE_NOT_FOUND' }] });
     const broken = await run([() => { throw new Error('token=abc'); }], '--paste', '--json');
-    expect(broken.events.at(-1)).toEqual({ event: 'failed', code: 'SIGN_IN_FAILED', message: expect.not.stringContaining('abc'), aadsts: [] });
+    expect(broken.events.at(-1)).toEqual({ event: 'failed', code: 'SIGN_IN_FAILED', message: 'The sign-in failed.' });
   });
 
   it.each([[['--json']], [['--paste', '--device-code']]])('refuses %j', async (flags) => {

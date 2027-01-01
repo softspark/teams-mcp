@@ -232,7 +232,7 @@ export class RelayService {
     if (request.method !== 'DELETE') throw new HttpRefusal(405, 'method', true);
     const { epoch, through } = AcknowledgeQuery.parse(query);
     if (epoch !== store.epoch) throw new HttpRefusal(409, 'epoch');
-    await store.acknowledge(queue, through);
+    if (!(await store.acknowledge(queue, through))) throw new HttpRefusal(409, 'position');
     answer(response, 204);
   }
 

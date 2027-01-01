@@ -79,7 +79,10 @@ const listProfiles: Tool = {
   description: 'Lists the profiles (one per organization): who is signed in, which features work, which permissions are missing, and whether messages arrive live.',
   input: z.strictObject({}),
   readOnly: true,
-  run: async (runtime) => ({ own: await runtime.status() }),
+  run: async (runtime, args) => {
+    listProfiles.input.parse(args);
+    return { own: await runtime.status() };
+  },
 };
 
 const chatTools: readonly Tool[] = [

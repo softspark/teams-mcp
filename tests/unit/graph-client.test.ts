@@ -43,6 +43,7 @@ describe('a picture that is answered with an error', () => {
   ])('%i: only the beginning of the body is read', async (status, start, code) => {
     const { error, sent, isCancelled } = await ask(status, start);
     expect(error).toMatchObject({ code, status });
+    expect(error).not.toHaveProperty('details.graph_code');
     expect(sent).toBeLessThan(5 * CHUNK);
     expect(isCancelled).toBe(true);
   });

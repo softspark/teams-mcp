@@ -58,7 +58,7 @@ export class Queue {
     return this.entries.length;
   }
 
-  private get head(): number {
+  get head(): number {
     return this.entries.at(-1)?.seq ?? this.floor;
   }
 

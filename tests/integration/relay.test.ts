@@ -75,6 +75,13 @@ describe.each(['own process', 'this process'] as const)('relay in %s', (where) =
     const shake = (query: string, id = mailbox('contoso')): Promise<Response> =>
       live.request(`${RELAY_URL}/v1/notify/${id}/messages${query}`, { method: 'POST' });
 
+    it('sets transport and framing headers on success and refusal', async () => {
+      for (const response of [await shake('?validationToken=a'), await shake('?validationToken=')]) {
+        expect(response.headers.get('strict-transport-security')).toBe('max-age=31536000');
+        expect(response.headers.get('x-frame-options')).toBe('DENY');
+      }
+    });
+
     it('returns the decoded token as plain text', async () => {
       const response = await shake('?validationToken=Validation%3A+a%2Bb%2F%C5%BC');
       expect(response.status).toBe(200);
@@ -112,6 +119,13 @@ describe.each(['own process', 'this process'] as const)('relay in %s', (where) =
     expect(await read()).toMatchObject({ items: [], floor: page.head, head: page.head });
     // Repeating it is harmless.
     expect((await call('DELETE', `messages?${position}`)).status).toBe(204);
+  });
+
+  it('refuses to acknowledge beyond the head without deleting anything', async () => {
+    expect(await notify()).toBe(202);
+    const page = await read();
+    expect((await call('DELETE', `messages?epoch=${page.epoch}&through=${page.head + 1}`)).status).toBe(409);
+    expect((await read()).items).toEqual(page.items);
   });
 
   it('refuses to delete by a position of another storage', async () => {

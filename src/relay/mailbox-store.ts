@@ -87,8 +87,12 @@ export class MailboxStore {
     });
   }
 
-  async acknowledge(queue: QueueName, through: number): Promise<void> {
-    await this.inRow(() => this.queues[queue].removeThrough(through));
+  async acknowledge(queue: QueueName, through: number): Promise<boolean> {
+    return this.inRow(async () => {
+      if (through > this.queues[queue].head) return false;
+      await this.queues[queue].removeThrough(through);
+      return true;
+    });
   }
 
   async expire(now: number): Promise<void> {

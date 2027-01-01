@@ -32,6 +32,7 @@ describe('reading and searching', () => {
   });
 
   it('refuses unknown tools and unknown arguments', async () => {
+    expect((await call('list_profiles', { profile: 'contoso' })).own.error?.code).toBe('INVALID_INPUT');
     expect((await call('delete_chat')).own.error?.code).toBe('INVALID_INPUT');
     expect((await call('list_chats', { profil: 'contoso' })).own.error?.code).toBe('INVALID_INPUT');
   });

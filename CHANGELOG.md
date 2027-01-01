@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/), the versions follow
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Security
+- Sign-in and Graph errors omit `aadsts` and `graph_code`. Microsoft account and assignment failures now return
+  `SIGN_IN_FAILED` with “The sign-in failed.” Unknown failures use the same message without a provider code.
+- `list_profiles` rejects extra arguments. `get_changes` rejects malformed or overlong pending chat ids and
+  positions ahead of the current relay head. Both tools return `INVALID_INPUT`.
+- The relay returns HTTP 409 for acknowledgements beyond the queue head. It sends a one-year HSTS header
+  for its host and blocks framing with `X-Frame-Options: DENY`.
+
 ## v1.0.0 -- First public version (2026-12-27)
 
 The automatic tests run against a fake organization. The [check with a real account](kb/howto/live-check-list.md)

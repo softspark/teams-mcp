@@ -33,6 +33,16 @@ describe('get_changes', () => {
   };
   const texts = (answer: Answer): string[] => answer.teams.changes.map((change: { text?: string }) => change.text);
 
+  it.each(['19:bad/path', `19:${'x'.repeat(251)}`])('rejects a pending chat outside the id format (case %#)', async (id) => {
+    const envelope = JSON.parse(Buffer.from(String(await markNow()), 'base64url').toString('utf-8'));
+    const until = new Date(world.clock.now()).toISOString();
+    envelope.data.round = { until, after: '', pending: [{ chat: id, position: { before: until, seen: [] } }] };
+    const mark = Buffer.from(JSON.stringify(envelope)).toString('base64url');
+    const requests = world.graph.requests.length;
+    expect((await changes({ mark })).own.error?.code).toBe('INVALID_INPUT');
+    expect(world.graph.requests).toHaveLength(requests);
+  });
+
   it('starts from now on: the first call returns only a mark', async () => {
     const answer = await changes();
     expect(answer.teams.changes).toEqual([]);

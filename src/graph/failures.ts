@@ -24,18 +24,16 @@ const MESSAGES: Partial<Record<ErrorCode, string>> = {
   GRAPH_REJECTED: 'Microsoft Graph rejected the request.',
 };
 
-/** Reads only the error code of an answer; its message can quote user data. */
+/** Classifies the answer locally because its body can quote user data. */
 export async function graphFailure(response: Response, writes: boolean, scopes: readonly string[]): Promise<GraphError> {
   const body = await readStart(response, MAX_ERROR_BYTES);
   const code = classify(response.status, body);
-  const graphCode = readGraphCode(body);
   return new GraphError(code, MESSAGES[code] ?? 'Microsoft Graph rejected the request.', {
     status: response.status,
     // 408: a gateway gave up waiting, and nobody says whether the request went on.
     outcomeUnknown: writes && (response.status >= 500 || response.status === 408),
     details: {
       status: response.status,
-      ...(graphCode ? { graph_code: graphCode } : {}),
       ...(code === 'CONSENT_MISSING' ? consentDetails(scopes) : {}),
     },
   });
@@ -71,15 +69,6 @@ function classify(status: number, body: string): ErrorCode {
   if (status === 404) return 'NOT_FOUND';
   if (status === 429) return 'THROTTLED';
   return status >= 500 ? 'GRAPH_UNAVAILABLE' : 'GRAPH_REJECTED';
-}
-
-function readGraphCode(body: string): string | undefined {
-  try {
-    const code = (JSON.parse(body) as { error?: { code?: unknown } }).error?.code;
-    return typeof code === 'string' && /^[A-Za-z0-9_.]{1,60}$/.test(code) ? code : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 function causeCode(error: unknown): string {

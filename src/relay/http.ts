@@ -18,6 +18,8 @@ export class HttpRefusal extends Error {
 
 const HEADERS = {
   'cache-control': 'no-store',
+  'strict-transport-security': 'max-age=31536000',
+  'x-frame-options': 'DENY',
   'x-content-type-options': 'nosniff',
   'content-security-policy': "default-src 'none'",
 } as const;

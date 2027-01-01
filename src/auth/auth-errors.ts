@@ -13,6 +13,8 @@ interface Rule {
   readonly message: string;
 }
 
+const FAILED = 'The sign-in failed.';
+
 /** Numbers from Microsoft's error code page; see kb/reference/microsoft-graph-facts.md. */
 const RULES: readonly Rule[] = [
   {
@@ -42,16 +44,7 @@ const RULES: readonly Rule[] = [
     message:
       'A security policy of the organization blocked the sign-in. If device code was used, try the browser sign-in; otherwise ask the administrator.',
   },
-  {
-    codes: ['50105'],
-    code: 'SIGN_IN_BLOCKED',
-    message: 'The application is limited to assigned users. An administrator has to assign this user to it.',
-  },
-  {
-    codes: ['50020', '50034', '90072'],
-    code: 'WRONG_ACCOUNT',
-    message: 'This account does not exist in the organization of the profile. Sign in with an account of that organization.',
-  },
+  { codes: ['50105', '50020', '50034', '90072'], code: 'SIGN_IN_FAILED', message: FAILED },
   {
     codes: ['700016', '7000112'],
     code: 'SIGN_IN_FAILED',
@@ -86,18 +79,15 @@ export function toAuthError(error: unknown, asked: readonly string[] = []): Team
   const consent = asked.length > 0 ? consentDetails(asked) : {};
   const numbers = aadstsNumbers(error);
   const rule = RULES.find((candidate) => candidate.codes.some((code) => numbers.includes(code)));
-  if (rule) return new TeamsMcpError(rule.code, rule.message, { aadsts: numbers, ...(rule.code === 'CONSENT_MISSING' ? consent : {}) });
+  if (rule) return new TeamsMcpError(rule.code, rule.message, rule.code === 'CONSENT_MISSING' ? consent : {});
   const errorCode = field(error, 'errorCode');
   if (errorCode === 'consent_required') {
     return new TeamsMcpError('CONSENT_MISSING', 'A permission this call needs has not been approved. Run "teams-mcp doctor".', consent);
   }
   if (SIGN_IN_AGAIN.has(errorCode)) {
-    return new TeamsMcpError('SIGN_IN_EXPIRED', 'The sign-in is no longer valid. The user has to run "teams-mcp login" again.', {
-      aadsts: numbers,
-    });
+    return new TeamsMcpError('SIGN_IN_EXPIRED', 'The sign-in is no longer valid. The user has to run "teams-mcp login" again.');
   }
-  const reason = /^[a-z_]{1,60}$/.test(errorCode) ? errorCode : 'unknown';
-  return new TeamsMcpError('SIGN_IN_FAILED', `The sign-in failed (${reason}).`, { aadsts: numbers });
+  return new TeamsMcpError('SIGN_IN_FAILED', FAILED);
 }
 
 /** Failures that pass by themselves. Signing in again would not help. */
@@ -113,6 +103,11 @@ function toOutage(error: unknown): TeamsMcpError | null {
   return new TeamsMcpError('THROTTLED', 'The sign-in service of Microsoft asks to slow down. Try again later.', {
     retry_after_seconds: Number(field(error, 'errorMessage')),
   });
+}
+
+/** Used, expired or unknown authorization code during the pasted sign-in. */
+export function isStaleCode(error: unknown): boolean {
+  return aadstsNumbers(error).some((number) => ['54005', '70000', '70008'].includes(number));
 }
 
 function aadstsNumbers(error: unknown): string[] {

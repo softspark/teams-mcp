@@ -14,16 +14,22 @@ import { networkFailure } from '../../src/graph/failures.js';
 import { systemClock } from '../../src/graph/rate-limiter.js';
 
 describe('toAuthError', () => {
+  it.each(['50105', '50020', '50034', '90072', '99999'])('keeps account and unknown failures private (%s)', (number) => {
+    const error = toAuthError({ errorCode: 'provider_failure', errorMessage: `AADSTS${number}` });
+    expect(error).toMatchObject({ code: 'SIGN_IN_FAILED', message: 'The sign-in failed.' });
+    expect(error.details).toEqual({});
+  });
+
   it.each([
     [{ errorCode: 'consent_required' }, 'CONSENT_MISSING'],
     [{ errorCode: 'login_required' }, 'SIGN_IN_EXPIRED'],
     [{ errorMessage: 'AADSTS7000218: secret' }, 'SIGN_IN_FAILED'],
-    [{ errorMessage: 'AADSTS50020: secret' }, 'WRONG_ACCOUNT'],
     [{ errorCode: 'Secret Person' }, 'SIGN_IN_FAILED'],
     ['a text', 'SIGN_IN_FAILED'],
   ])('maps %j to %s without its text', (error, code) => {
     const result = toAuthError(error);
     expect(result.code).toBe(code);
+    expect(result.details).not.toHaveProperty('aadsts');
     expect(JSON.stringify([result.message, result.details])).not.toMatch(/secret/i);
   });
 });

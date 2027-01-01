@@ -5,7 +5,7 @@ service: teams-mcp
 tags: [relay, http-api, settings, limits, storage]
 version: "1.0.0"
 created: "2026-12-22"
-last_updated: "2026-12-22"
+last_updated: "2027-01-01"
 description: "What the relay of teams-mcp stores, its settings, HTTP interface, limits and log."
 ---
 
@@ -14,6 +14,9 @@ description: "What the relay of teams-mcp stores, its settings, HTTP interface, 
 A small HTTP service that takes Microsoft's encrypted notifications in and hands them to their owner. It has
 no key to read them. Source: `src/relay/`, image: `relay/Dockerfile`, start without a container:
 `teams-mcp-relay`. How to run it: [Run a relay](../howto/run-a-relay.md).
+
+Relay responses include `Strict-Transport-Security: max-age=31536000` (one year for this host)
+and `X-Frame-Options: DENY`, including on errors.
 
 ## Mailboxes
 
@@ -57,6 +60,8 @@ A wrong value keeps the relay from starting; the log names it.
 | `GET`, `DELETE .../lifecycle` | The same for lifecycle notifications |
 | `PUT .../subscriptions` `{"ids": []}` | The subscriptions to accept, at most 5 |
 | `GET .../status` | Waiting items, and counts of refused requests by reason since the start |
+
+A DELETE with a different epoch or a position beyond the queue head returns HTTP 409 and deletes nothing.
 
 An acknowledged item is never handed out again. One that was fetched but not acknowledged is, because the
 reader may have crashed. `epoch` changes when the storage was lost; positions of another epoch count for

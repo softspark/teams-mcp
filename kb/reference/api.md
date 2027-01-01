@@ -5,7 +5,7 @@ service: teams-mcp
 tags: [api, tools, mcp, errors, get-changes, idempotency]
 version: "1.0.0"
 created: "2026-12-21"
-last_updated: "2026-12-22"
+last_updated: "2027-01-01"
 description: "Every MCP tool of teams-mcp with its parameters, answers, guarantees and error codes."
 ---
 
@@ -37,7 +37,7 @@ with a default.
 
 | Tool | Parameters | Returns |
 |---|---|---|
-| `list_profiles` | | Profiles, account, language, state of each feature with `missing_permissions` and `approved_by` or `problem_code`, `approval_url`, `limited_to_chats`, `left_out_chats`, `live_messages` (`off`, `not_started`, `live`, `interrupted`) |
+| `list_profiles` | None. Extra fields return `INVALID_INPUT` | Profiles, account, language, state of each feature with `missing_permissions` and `approved_by` or `problem_code`, `approval_url`, `limited_to_chats`, `left_out_chats`, `live_messages` (`off`, `not_started`, `live`, `interrupted`) |
 | `list_chats` | `limit` (20, max 50), `unread_only`, `cursor` | Chats, latest first: name, type, members, `unread`, `last_message`, `web_url`. Up to 25 members per chat; `members_may_be_incomplete` says so |
 | `read_chat` | `chat_id`, `limit` (20, max 50), `cursor` | Messages, newest first |
 | `read_picture` | `chat_id`, `message_id`, `picture_id` | [One picture](#pictures) |
@@ -79,6 +79,7 @@ fetches the picture from Microsoft again; nothing is stored.
 | `limit` | Stop after about this many messages (100, max 200) |
 
 Without `mark` and `since` the call returns only a mark for "from now on".
+Pass the mark unchanged. A malformed or overlong pending chat id returns `INVALID_INPUT` before any chat is read.
 
 | Answer | |
 |---|---|
@@ -119,7 +120,8 @@ same; `period`, `chats_read` and the two chat lists give way to:
 - `trigger: "schedule"` is accepted at any time. Only catching up after a gap keeps to once per day; until
   then the answer has the live messages and `waiting`.
 - **Passing a mark acknowledges it**: the relay deletes what came before. Repeating the last mark is safe. An
-  older one, or a second client with its own mark, counts as a gap.
+  older one, or a second client with its own mark, counts as a gap. A mark ahead of the current relay head in the same
+  epoch returns `INVALID_INPUT` without acknowledging any messages.
 - Messages are in order within an answer. Over several answers a late one can come after a newer one; compare
   `version`. After a gap a message can come twice.
 - A mark stays valid when a relay is added or removed.
@@ -205,17 +207,18 @@ it, store it or pass it as a command line argument. Close standard input to give
 ## Errors
 
 An error is `{"error": {"code", "message", ...}}` with `isError`. It never contains a text, a name or an
-address from Teams.
+address from Teams. Sign-in and Graph errors omit `aadsts` and `graph_code`. Use `code` to handle failures.
 
 | Code | Meaning |
 |---|---|
-| `INVALID_INPUT` | Wrong arguments; nothing was asked |
+| `INVALID_INPUT` | Wrong arguments. No message was sent |
 | `CONFIG_NOT_FOUND`, `CONFIG_INVALID` | No profile yet, or `config.json` is damaged |
 | `PROFILE_REQUIRED`, `PROFILE_NOT_FOUND`, `PROFILE_MISMATCH` | No profile named, unknown one, or an id of another one |
 | `FEATURE_DISABLED`, `CHAT_NOT_ALLOWED` | A limit set by the user |
 | `NOT_SIGNED_IN`, `SIGN_IN_EXPIRED` | `teams-mcp login` is needed |
 | `SIGN_IN_BLOCKED` | A policy of the organization |
-| `SIGN_IN_FAILED`, `WRONG_ACCOUNT` | The registration or the account does not fit the profile |
+| `SIGN_IN_FAILED` | Sign-in failed. Account and assignment errors from Microsoft get the same message as an unknown failure |
+| `WRONG_ACCOUNT` | The completed sign-in does not match the local profile |
 | `CONSENT_MISSING` | A permission is not approved: `missing_permissions`, `approved_by` |
 | `ACCESS_DENIED`, `NOT_FOUND` | Microsoft refused this user, or there is no such thing |
 | `THROTTLED` | Wait `retry_after_seconds` |

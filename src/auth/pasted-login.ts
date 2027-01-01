@@ -8,14 +8,12 @@ import type { AuthenticationResult, PublicClientApplication } from '@azure/msal-
 import { CryptoProvider, ResponseMode } from '@azure/msal-node';
 
 import { InvalidInputError, TeamsMcpError } from '../errors/index.js';
-import { toAuthError } from './auth-errors.js';
+import { isStaleCode, toAuthError } from './auth-errors.js';
 
 /** Time to sign in, second factor included. The code itself lasts about a minute, says Microsoft. */
 const LIFETIME_MS = 10 * 60_000;
 const MAX_ATTEMPTS = 3;
 const MAX_ADDRESS = 16_384;
-/** Used, expired or unknown code, by Microsoft's error numbers. */
-const STALE_CODE = ['54005', '70000', '70008'];
 
 export interface SignInPage {
   readonly url: string;
@@ -69,7 +67,12 @@ export async function signInByAddress(
   try {
     return await client.acquireTokenByCode({ ...common, code, codeVerifier: verifier }, { code, state });
   } catch (error) {
-    throw explainStaleCode(toAuthError(error, request.scopes));
+    if (!isStaleCode(error)) throw toAuthError(error, request.scopes);
+    throw new TeamsMcpError(
+      'SIGN_IN_FAILED',
+      'Microsoft no longer accepts the code in this address: it was used already, or is older than about a minute. ' +
+        'Start the sign-in again and paste the address at once.',
+    );
   }
 }
 
@@ -130,16 +133,4 @@ function single(address: URL, name: string): string {
 function isSame(given: string, expected: string): boolean {
   const [a, b] = [Buffer.from(given), Buffer.from(expected)];
   return a.length === b.length && timingSafeEqual(a, b);
-}
-
-function explainStaleCode(error: TeamsMcpError): TeamsMcpError {
-  const numbers = error.details['aadsts'];
-  const isStale = Array.isArray(numbers) && numbers.some((number) => STALE_CODE.includes(String(number)));
-  if (!isStale) return error;
-  return new TeamsMcpError(
-    'SIGN_IN_FAILED',
-    'Microsoft no longer accepts the code in this address: it was used already, or is older than about a minute. ' +
-      'Start the sign-in again and paste the address at once.',
-    error.details,
-  );
 }

@@ -46,6 +46,17 @@ describe('get_changes with a relay', () => {
   };
   const askedMicrosoft = (): number => world.graph.count('GET', /chats/);
 
+  it('rejects a mark beyond the head and keeps unread messages', async () => {
+    const original = next(await changes());
+    await say('unread');
+    const envelope = JSON.parse(Buffer.from(String(original), 'base64url').toString('utf-8'));
+    envelope.data.live.seq += 2;
+    const mark = Buffer.from(JSON.stringify(envelope)).toString('base64url');
+    expect((await changes({ mark })).own.error?.code).toBe('INVALID_INPUT');
+    expect(texts(await changes({ mark: original }))).toEqual(['unread']);
+    expect(askedMicrosoft()).toBe(0);
+  });
+
   it('delivers messages every minute without asking Microsoft', async () => {
     let mark = next(await changes());
     const seen: string[] = [];

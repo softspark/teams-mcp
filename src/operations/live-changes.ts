@@ -84,6 +84,7 @@ export async function getLiveChanges(session: Session, live: LiveLink, input: Li
     return { changes: [], next_mark: encodeMark(session, start), complete: true, source: 'relay', live: isDelivering };
   }
   const known = mark?.live && mark.live.epoch === page.epoch && mark.live.seq >= page.floor ? mark.live : null;
+  if (known && known.seq > page.head) throw new InvalidInputError('This mark is ahead of the relay. Pass the last mark returned.');
   if (known && known.seq > page.floor) await live.relay.acknowledge('messages', known);
   const isCovered = isDelivering && Date.parse(since) >= Date.parse(watch.covered_since ?? '');
   const isMissing = !known || known.gap === true;

@@ -52,6 +52,7 @@ describe('sign-in', () => {
     const answer = await call('list_chats');
     expect(answer.own.error).toMatchObject({ code, message: expect.stringMatching(message) });
     expect(answer.raw).not.toContain('secret.person');
+    expect(answer.own.error).not.toHaveProperty('aadsts');
     expect(world.graph.requests).toHaveLength(0);
     world.signIn.failure = null;
     await world.logIn('contoso');
@@ -133,7 +134,8 @@ describe('sign-in', () => {
     expect((await call('list_chats')).own.error?.code).toBe('CONSENT_MISSING');
     refuse('Not a member of secret.person@example.com');
     const denied = await call('list_chats');
-    expect(denied.own.error).toMatchObject({ code: 'ACCESS_DENIED', graph_code: 'Forbidden' });
+    expect(denied.own.error).toMatchObject({ code: 'ACCESS_DENIED', status: 403 });
+    expect(denied.own.error).not.toHaveProperty('graph_code');
     expect(denied.raw).not.toContain('secret.person');
   });
 
